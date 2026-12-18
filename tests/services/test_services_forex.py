@@ -71,3 +71,21 @@ def test_forex_service_get_dollar_index_dxy():
     result = svc.get_dollar_index_dxy()
     assert result == mock_quote
     mock_repo.get_dollar_index_dxy.assert_called_once_with()
+
+
+def test_forex_service_routes_yahoo_history_to_yahoo_repository():
+    from openmarkets.core.runtime import ProviderRuntime
+
+    wsj_repo = Mock()
+    yahoo_repo = Mock()
+    expected = ForexHistory(pair="EURUSD", name="EUR/USD", data_points=[])
+    yahoo_repo.get_forex_history.return_value = expected
+    runtime = ProviderRuntime(session=Mock(), providers=frozenset({"yahoo"}))
+    try:
+        service = ForexService(repository=wsj_repo, yahoo_history_repository=yahoo_repo, runtime=runtime)
+        result = service.get_forex_history("EURUSD")
+        assert result == expected
+        yahoo_repo.get_forex_history.assert_called_once_with(pair="EURUSD", timeframe="P1Y", step="P1D")
+        wsj_repo.get_forex_history.assert_not_called()
+    finally:
+        runtime.close()

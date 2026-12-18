@@ -3,6 +3,7 @@
 Fetches public macroeconomic timeseries data from the Federal Reserve Bank of St. Louis
 without requiring mandatory API keys.
 """
+from __future__ import annotations
 
 import csv
 import math

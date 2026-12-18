@@ -53,7 +53,12 @@ class WSJCommoditiesRepository(ProviderAdapter):
     ) -> CommodityHistory:
         """Fetch historical price timeseries for a commodity."""
         session = self.session
-        wsj_key, name, exchange, unit = resolve_wsj_key(symbol)
+        normalized_symbol = symbol.strip().upper()
+        if not normalized_symbol:
+            raise ValueError("Commodity symbol must not be empty")
+        wsj_key, name, exchange, unit = resolve_wsj_key(normalized_symbol)
+        if not wsj_key.startswith("FUTURE/"):
+            raise ValueError(f"Unsupported or invalid commodity symbol: {normalized_symbol}")
         raw = fetch_wsj_timeseries(
             wsj_key=wsj_key,
             step=step,
@@ -68,7 +73,7 @@ class WSJCommoditiesRepository(ProviderAdapter):
         ]
 
         return CommodityHistory(
-            symbol=symbol.upper(),
+            symbol=normalized_symbol,
             name=name,
             exchange=exchange,
             unit=unit,
@@ -90,6 +95,7 @@ class WSJCommoditiesRepository(ProviderAdapter):
             unit=history.unit,
             price=latest.close,
             date=latest.date,
+            timestamp=latest.timestamp,
         )
 
     @provider_operation
@@ -116,3 +122,63 @@ class WSJCommoditiesRepository(ProviderAdapter):
     def get_softs_quotes(self) -> list[CommodityQuote]:
         """Fetch quotes for soft commodities (Coffee, Sugar, Cocoa, Cotton)."""
         return [self.get_commodity_quote(sym) for sym in SOFTS_SYMBOLS]
+
+
+class YahooCommoditiesHistoryRepository(ProviderAdapter):
+    """Commodity futures history backed explicitly by Yahoo Finance chart API."""
+
+    SYMBOLS = {
+        "GOLD": ("GC=F", "Gold Futures", "COMEX", "USD/troy oz"),
+        "CRUDE_OIL": ("CL=F", "WTI Crude Oil Futures", "NYMEX", "USD/barrel"),
+        "BRENT_CRUDE": ("BZ=F", "Brent Crude Oil Futures", "ICE", "USD/barrel"),
+    }
+
+    @provider_operation
+    def get_commodity_history(
+        self, symbol: str, timeframe: str = "P1Y", step: str = "P1D"
+    ) -> CommodityHistory:
+        from openmarkets.repositories.yahoo_chart import fetch_yahoo_chart
+
+        normalized = symbol.strip().upper()
+        if normalized not in self.SYMBOLS:
+            raise ValueError(f"No verified Yahoo symbol mapping for {normalized}")
+
+        ticker, name, exchange, unit = self.SYMBOLS[normalized]
+        timeout = self._runtime.execution.timeout if self._runtime else 10.0
+        bars = fetch_yahoo_chart(self.session, ticker, timeframe, step, timeout)
+        points = [
+            CommodityHistoryPoint(
+                timestamp=row["timestamp"],
+                date=row["date"],
+                open=row["open"],
+                high=row["high"],
+                low=row["low"],
+                close=row["close"],
+                volume=row["volume"],
+            )
+            for row in bars
+        ]
+        return CommodityHistory(
+            source="yahoo",
+            adjustment="yahoo_native",
+            symbol=normalized,
+            name=name,
+            exchange=exchange,
+            unit=unit,
+            data_points=points,
+        )
+
+    @provider_operation
+    def get_commodity_quote(self, symbol: str) -> CommodityQuote:
+        from openmarkets.repositories.yahoo_chart import fetch_yahoo_chart
+
+        normalized = symbol.strip().upper()
+        if normalized not in self.SYMBOLS:
+            raise ValueError(f"No verified Yahoo symbol mapping for {normalized}")
+        ticker, name, exchange, unit = self.SYMBOLS[normalized]
+        timeout = self._runtime.execution.timeout if self._runtime else 10.0
+        bars = fetch_yahoo_chart(self.session, ticker, "D7", "PT1M", timeout)
+        if not bars:
+            raise DataUnavailableError(f"No quote data available for commodity {normalized}")
+        latest = bars[-1]
+        return CommodityQuote(source="yahoo", adjustment="yahoo_native", symbol=normalized, name=name, exchange=exchange, unit=unit, price=latest["close"], date=latest["date"][:10], timestamp=latest["timestamp"])

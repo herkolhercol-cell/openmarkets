@@ -4,6 +4,7 @@ Servers own independent lazy sessions through ProviderRuntime. Standalone
 adapters without an injected transport use this process-wide fallback, which is
 closed at interpreter shutdown. Server construction never reconfigures it.
 """
+from __future__ import annotations
 
 import atexit
 import logging

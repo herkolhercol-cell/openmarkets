@@ -1,4 +1,5 @@
 """Technical series computed locally over the shared history contract."""
+from __future__ import annotations
 
 from typing import cast
 

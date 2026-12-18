@@ -4,6 +4,7 @@ Provides business logic for retrieving sector overviews, industry information,
 top companies, ETFs, mutual funds, and research reports. Acts as an intermediary
 between the MCP tools layer and repository layer.
 """
+from __future__ import annotations
 
 from typing import Annotated
 

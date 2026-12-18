@@ -8,11 +8,13 @@ if TYPE_CHECKING:
     from openmarkets.services.analysis import AnalysisService
     from openmarkets.services.commodities import CommoditiesService
     from openmarkets.services.crypto import CryptoService
+    from openmarkets.services.debate import DebateService
     from openmarkets.services.financials import FinancialsService
     from openmarkets.services.fixed_income import FixedIncomeService
     from openmarkets.services.forex import ForexService
     from openmarkets.services.funds import FundsService
     from openmarkets.services.holdings import HoldingsService
+    from openmarkets.services.iran_market import IranMarketService
     from openmarkets.services.macroeconomics import MacroeconomicsService
     from openmarkets.services.markets import MarketsService
     from openmarkets.services.options import OptionsService
@@ -26,12 +28,14 @@ if TYPE_CHECKING:
 __all__ = [
     "AnalysisService",
     "CommoditiesService",
+    "DebateService",
     "CryptoService",
     "FinancialsService",
     "FixedIncomeService",
     "ForexService",
     "FundsService",
     "HoldingsService",
+    "IranMarketService",
     "MacroeconomicsService",
     "MarketsService",
     "OptionsService",

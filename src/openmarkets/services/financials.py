@@ -4,6 +4,7 @@ Provides business logic for retrieving balance sheets, income statements,
 cash flow statements, financial calendars, SEC filings, and EPS history.
 Acts as an intermediary between the MCP tools layer and repository layer.
 """
+from __future__ import annotations
 
 from curl_cffi.requests import Session
 

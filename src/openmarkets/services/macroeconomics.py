@@ -1,4 +1,5 @@
 """Service layer for macroeconomic telemetry and Federal Reserve Economic Data (FRED)."""
+from __future__ import annotations
 
 from typing import Annotated
 

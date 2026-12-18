@@ -4,6 +4,7 @@ Provides business logic for retrieving fund information, holdings, sector weight
 operations data, and fund overviews. Acts as an intermediary between the MCP tools
 layer and repository layer.
 """
+from __future__ import annotations
 
 from curl_cffi.requests import Session
 

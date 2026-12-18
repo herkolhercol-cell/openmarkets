@@ -97,6 +97,20 @@ class Settings(BaseSettings):
             "modern 2026 clients are sessionless regardless."
         ),
     )
+    llm_base_url: str = Field("", description="Optional OpenAI-compatible LLM API base URL.")
+    tsetmc_index_url: str = Field(
+        "https://cdn.tsetmc.com/api/Index/GetIndexB1LastDay/32097828799138957",
+        description="TSETMC index snapshot API URL; override with OPENMARKETS_TSETMC_INDEX_URL.",
+    )
+    brsapi_api_key: str = Field(
+        "",
+        description="Optional BrsApi key; enables the BrsApi index data source.",
+        repr=False,
+    )
+    llm_api_key: str = Field("", description="API key for the optional LLM provider.", repr=False)
+    llm_model: str = Field("", description="Model name for the optional LLM provider.")
+    llm_timeout: float = Field(30.0, description="Timeout in seconds for LLM requests.", gt=0, allow_inf_nan=False)
+    signal_db_path: str = Field("~/.openmarkets/signals.db", description="SQLite database path for the signal journal.")
     openai_apps_challenge_token: str = Field(
         "",
         description="Exact OpenAI plugin domain-verification token served from the well-known endpoint.",

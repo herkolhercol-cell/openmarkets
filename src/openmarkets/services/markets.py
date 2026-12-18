@@ -4,6 +4,7 @@ Provides business logic for retrieving market summaries, market status,
 and overall market performance data. Acts as an intermediary between
 the MCP tools layer and repository layer.
 """
+from __future__ import annotations
 
 from curl_cffi.requests import Session
 

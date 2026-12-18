@@ -4,6 +4,7 @@ Provides business logic for retrieving major holders, institutional holdings,
 mutual fund holdings, insider transactions, and comprehensive holdings reports.
 Acts as an intermediary between the MCP tools layer and repository layer.
 """
+from __future__ import annotations
 
 from curl_cffi.requests import Session
 

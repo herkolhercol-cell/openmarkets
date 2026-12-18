@@ -4,6 +4,7 @@ Provides business logic for screening equities, ETFs and mutual funds
 against predefined criteria. Acts as an intermediary between the MCP
 tools layer and repository layer.
 """
+from __future__ import annotations
 
 from typing import Annotated
 

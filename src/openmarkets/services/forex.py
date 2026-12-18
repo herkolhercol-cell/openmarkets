@@ -1,10 +1,17 @@
 """Service providing Foreign Exchange (Forex) tools."""
+from __future__ import annotations
+
+from typing import Literal
 
 from curl_cffi.requests import Session
 
 from openmarkets.core.provider import validate_provider_resources
 from openmarkets.core.runtime import ProviderRuntime
-from openmarkets.repositories.forex import ForexRepository, WSJForexRepository
+from openmarkets.repositories.forex import (
+    ForexRepository,
+    WSJForexRepository,
+    YahooForexHistoryRepository,
+)
 from openmarkets.schemas.forex import ForexHistory, ForexQuote
 from openmarkets.services.adapter import ServiceAdapter, service_cached
 from openmarkets.services.utils import tool
@@ -19,12 +26,17 @@ class ForexService(ServiceAdapter):
         session: Session | None = None,
         *,
         runtime: ProviderRuntime | None = None,
+        yahoo_history_repository: YahooForexHistoryRepository | None = None,
     ) -> None:
         super().__init__(runtime=runtime, session=session)
         self._repository = validate_provider_resources(
             repository if repository is not None else WSJForexRepository(session=session, runtime=runtime),
             runtime=runtime,
             session=session,
+        )
+        self._yahoo_history_repository = validate_provider_resources(
+            yahoo_history_repository or YahooForexHistoryRepository(session=session, runtime=runtime),
+            runtime=runtime, session=session,
         )
 
     @property
@@ -33,8 +45,8 @@ class ForexService(ServiceAdapter):
         return self._repository
 
     @tool
-    @service_cached(ttl=300.0)
-    def get_forex_quote(self, pair: str) -> ForexQuote:
+    @service_cached(ttl=30.0)
+    def get_forex_quote(self, pair: str, source: Literal["wsj", "yahoo"] | None = None) -> ForexQuote:
         """Fetch current or latest foreign exchange quote for a currency pair.
 
         Args:
@@ -43,7 +55,9 @@ class ForexService(ServiceAdapter):
         Returns:
             Real-time or latest exchange rate with timestamp and currency breakdown.
         """
-        return self.repository.get_forex_quote(pair=pair)
+        selected = self.resolve_source("get_forex_quote", source)
+        repository = self._yahoo_history_repository if selected == "yahoo" else self.repository
+        return repository.get_forex_quote(pair=pair)
 
     @tool
     @service_cached(ttl=300.0)
@@ -52,8 +66,9 @@ class ForexService(ServiceAdapter):
         pair: str,
         timeframe: str = "P1Y",
         step: str = "P1D",
+        source: Literal["wsj", "yahoo"] | None = None,
     ) -> ForexHistory:
-        """Fetch historical timeseries exchange rate bars for a currency pair.
+        """Fetch historical exchange-rate bars.
 
         Args:
             pair: Currency pair symbol (e.g. ``EURUSD``, ``USDJPY``).
@@ -63,11 +78,9 @@ class ForexService(ServiceAdapter):
         Returns:
             Historical OHLC exchange rate bars.
         """
-        return self.repository.get_forex_history(
-            pair=pair,
-            timeframe=timeframe,
-            step=step,
-        )
+        selected = self.resolve_source("get_forex_history", source)
+        repository = self._yahoo_history_repository if selected == "yahoo" else self.repository
+        return repository.get_forex_history(pair=pair, timeframe=timeframe, step=step)
 
     @tool
     @service_cached(ttl=300.0)

@@ -104,3 +104,53 @@ def test_get_fertilizer_index():
     assert series.latest_price == 755.50
     assert len(series.data_points) == 2
     assert series.data_points[0].price_index == 750.25
+
+
+def test_yahoo_commodity_history_maps_symbol_and_preserves_candles():
+    from openmarkets.repositories.commodities import YahooCommoditiesHistoryRepository
+
+    repo = YahooCommoditiesHistoryRepository()
+    bars = [{
+        "timestamp": 1797022800000,
+        "date": "2026-12-11T21:00:00+00:00",
+        "open": 3740.0,
+        "high": 3750.0,
+        "low": 3730.0,
+        "close": 3745.0,
+        "volume": 1200,
+    }]
+    with patch("openmarkets.repositories.yahoo_chart.fetch_yahoo_chart", return_value=bars) as fetch:
+        history = repo.get_commodity_history("gold", timeframe="D7", step="PT5M")
+
+    fetch.assert_called_once_with(repo.session, "GC=F", "D7", "PT5M", 10.0)
+    assert history.source == "yahoo"
+    assert history.adjustment == "yahoo_native"
+    assert history.symbol == "GOLD"
+    assert history.data_points[0].close == 3745.0
+    assert history.data_points[0].volume == 1200
+
+
+def test_yahoo_commodity_history_rejects_unmapped_symbol():
+    import pytest
+
+    from openmarkets.repositories.commodities import YahooCommoditiesHistoryRepository
+
+    repo = YahooCommoditiesHistoryRepository()
+    with patch("openmarkets.repositories.yahoo_chart.fetch_yahoo_chart") as fetch:
+        with pytest.raises(ValueError, match="No verified Yahoo symbol mapping"):
+            repo.get_commodity_history("NATURAL_GAS")
+    fetch.assert_not_called()
+
+
+def test_yahoo_commodity_quote_uses_latest_candle():
+    from openmarkets.repositories.commodities import YahooCommoditiesHistoryRepository
+
+    repo = YahooCommoditiesHistoryRepository()
+    bars = [{"timestamp": 1797022800000, "date": "2026-12-11T21:00:00+00:00", "open": 3740.0, "high": 3750.0, "low": 3730.0, "close": 3745.0, "volume": 1200}]
+    with patch("openmarkets.repositories.yahoo_chart.fetch_yahoo_chart", return_value=bars) as fetch:
+        quote = repo.get_commodity_quote("gold")
+    fetch.assert_called_once_with(repo.session, "GC=F", "D7", "PT1M", 10.0)
+    assert quote.source == "yahoo"
+    assert quote.adjustment == "yahoo_native"
+    assert quote.price == 3745.0
+    assert quote.timestamp == 1797022800000

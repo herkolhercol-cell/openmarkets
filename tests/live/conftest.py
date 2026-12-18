@@ -18,6 +18,8 @@ from pathlib import Path
 import pytest
 from curl_cffi.requests.exceptions import RequestException
 
+from openmarkets.core.exceptions import APIError, ProviderUnavailableError
+
 # A small set of large, long-listed instruments chosen to minimise the
 # chance of delisting or missing-data edge cases unrelated to what each
 # test is actually verifying.
@@ -47,6 +49,16 @@ def tolerate_network_errors(endpoint: str):
         yield
     except RequestException as error:
         pytest.skip(f"Upstream request for {endpoint} failed (network/rate-limit, not a code issue): {error}")
+    except TimeoutError as error:
+        if "aggregate deadline" not in str(error):
+            raise
+        pytest.skip(f"Upstream calls exceeded the aggregate deadline for {endpoint}: {error}")
+    except ProviderUnavailableError as error:
+        pytest.skip(f"Upstream provider unavailable for {endpoint}: {error}")
+    except APIError as error:
+        if "upstream HTTP 403" not in str(error):
+            raise
+        pytest.skip(f"Upstream provider denied access to {endpoint} (HTTP 403): {error}")
 
 
 def pytest_collection_modifyitems(items):

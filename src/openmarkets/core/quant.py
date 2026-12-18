@@ -44,7 +44,8 @@ def prepare_price_history(price_df: pd.DataFrame, *, minimum_observations: int =
     if not price_df.columns.is_unique:
         raise ValueError("Asset price columns must be unique")
     finite_df = price_df.replace([np.inf, -np.inf], np.nan).dropna(how="all")
-    clean_df = finite_df.ffill()
+    # Fill at most one missing observation; longer gaps must not reuse stale prices.
+    clean_df = finite_df.ffill(limit=1)
     filled_mask = finite_df.isna() & clean_df.notna()
     incomplete_rows = clean_df.isna().any(axis=1)
     dropped_rows = int(incomplete_rows.sum())

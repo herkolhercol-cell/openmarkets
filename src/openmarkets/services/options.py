@@ -4,6 +4,7 @@ Provides business logic for retrieving option chains, expiration dates,
 call/put options, volume analysis, moneyness filtering, and options skew.
 Acts as an intermediary between the MCP tools layer and repository layer.
 """
+from __future__ import annotations
 
 from datetime import date
 from typing import Annotated

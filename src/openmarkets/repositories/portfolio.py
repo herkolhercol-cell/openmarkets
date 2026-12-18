@@ -1,4 +1,5 @@
 """Repository layer for quantitative portfolio risk calculations, allocation, and backtesting."""
+from __future__ import annotations
 
 from typing import Protocol, cast
 

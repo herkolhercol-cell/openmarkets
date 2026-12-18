@@ -30,6 +30,7 @@ MODULES: Mapping[str, ModuleSpec] = MappingProxyType(
         "forex": ModuleSpec("ForexService", "wsj"),
         "funds": ModuleSpec("FundsService", "yahoo"),
         "holdings": ModuleSpec("HoldingsService", "yahoo"),
+        "iran_market": ModuleSpec("IranMarketService", "tsetmc"),
         "macroeconomics": ModuleSpec("MacroeconomicsService", "fred"),
         "markets": ModuleSpec("MarketsService", "yahoo"),
         "options": ModuleSpec("OptionsService", "yahoo"),
@@ -39,6 +40,7 @@ MODULES: Mapping[str, ModuleSpec] = MappingProxyType(
         "sector_industry": ModuleSpec("SectorIndustryService", "yahoo"),
         "stock": ModuleSpec("StockService", "yahoo"),
         "technical_analysis": ModuleSpec("TechnicalAnalysisService", "yahoo"),
+        "debate": ModuleSpec("DebateService", "yahoo"),
     }
 )
 
@@ -54,6 +56,11 @@ class ToolCapability:
 TOOL_CAPABILITIES: Mapping[str, ToolCapability] = MappingProxyType(
     {
         "get_history": ToolCapability("stock", ("yahoo", "wsj")),
+        "get_forex_history": ToolCapability("forex", ("wsj", "yahoo")),
+        "get_forex_quote": ToolCapability("forex", ("wsj", "yahoo")),
+        "get_commodity_history": ToolCapability("commodities", ("wsj", "yahoo")),
+        "get_commodity_quote": ToolCapability("commodities", ("wsj", "yahoo")),
+        "scan_market_signals": ToolCapability("technical_analysis", ("yahoo",)),
         **{
             name: ToolCapability("technical_analysis", ("yahoo", "wsj"))
             for name in (
@@ -159,7 +166,7 @@ _PROFILES = {
                     "get_support_resistance_levels",
                     "get_macd",
                     "get_rsi",
-                }
+                    }
             ),
             "options": frozenset(
                 {

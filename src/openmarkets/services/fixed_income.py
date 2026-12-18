@@ -1,4 +1,5 @@
 """Service layer for fixed income, bond yields, and yield curve analytics."""
+from __future__ import annotations
 
 from typing import Annotated
 

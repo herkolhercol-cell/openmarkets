@@ -52,11 +52,13 @@ def _wait_for_port(port: int, timeout: float = 15.0) -> None:
     raise TimeoutError(f"Server did not start listening on port {port} within {timeout}s")
 
 
-def _post(port: int, payload: dict, session_id: str | None = None) -> tuple[int, dict, dict]:
+def _post(port: int, payload: dict, session_id: str | None = None, auth_token: str | None = None) -> tuple[int, dict, dict]:
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
     headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
     if session_id:
         headers["mcp-session-id"] = session_id
+    if auth_token:
+        headers["Authorization"] = f"Bearer {auth_token}"
     try:
         conn.request("POST", "/mcp", body=json.dumps(payload), headers=headers)
         response = conn.getresponse()
@@ -283,3 +285,24 @@ async def test_bind_conflict_on_an_occupied_port_exits_non_zero(http_server):
             if conflicting.poll() is None:
                 conflicting.terminate()
                 conflicting.wait(timeout=5)
+
+
+async def test_http_auth_rejects_missing_token_and_accepts_valid_token():
+    port = _free_port()
+    secret = "integration-test-secret"
+    process = subprocess.Popen(
+        [sys.executable, "-m", "openmarkets", "--transport", "http", "--host", "127.0.0.1", "--port", str(port), "--http-auth-enabled", "--http-auth-secret", secret],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    )
+    try:
+        _wait_for_port(port, timeout=30.0)
+        payload = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "auth-test", "version": "1"}}}
+        status, _, _ = _post(port, payload)
+        assert status == 401
+        status, headers, result = _post(port, payload, auth_token=secret)
+        assert status == 200
+        assert headers.get("mcp-session-id")
+        assert result.get("result", {}).get("serverInfo", {}).get("name")
+    finally:
+        _terminate(process)
+        _close_pipes(process)

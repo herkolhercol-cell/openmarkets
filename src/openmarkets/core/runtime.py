@@ -1,5 +1,4 @@
 """Resources owned by one server rather than by the Python process."""
-
 from __future__ import annotations
 
 import math
@@ -24,7 +23,7 @@ class ProviderRuntime:
     """
 
     def __init__(
-        self, timeout: float = 5.0, *, session: Session | None = None, providers: frozenset[str] = PROVIDER_NAMES
+        self, timeout: float = 5.0, *, session: Session | None = None, providers: frozenset[str] = PROVIDER_NAMES, llm_base_url: str = "", llm_api_key: str = "", llm_model: str = "", llm_timeout: float = 30.0
     ):
         if not math.isfinite(timeout) or timeout <= 0:
             raise ValueError("Provider timeout must be positive")
@@ -32,6 +31,12 @@ class ProviderRuntime:
             raise ValueError("Runtime providers must be a nonempty supported selection")
         self._providers = frozenset(providers)
         self.timeout = timeout
+        self.llm_base_url = llm_base_url.strip().rstrip("/")
+        self.llm_api_key = llm_api_key
+        self.llm_model = llm_model.strip()
+        if not math.isfinite(llm_timeout) or llm_timeout <= 0:
+            raise ValueError("LLM timeout must be positive")
+        self.llm_timeout = llm_timeout
         self.started_at = time.monotonic()
         self.cache = TTLCache()
         self.execution = ExecutionPool(timeout=max(timeout * 3, 1.0))

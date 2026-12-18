@@ -488,4 +488,17 @@ class YFinanceStockRepository(ProviderAdapter):
         if measures.empty:
             return []
         records = measures.T.reset_index().rename(columns={"index": "period"}).to_dict("records")
+        current = next((record for record in records if record.get("period") == "Current"), None)
+        if current is not None:
+            import pandas as pd
+
+            market_cap = current.get("Market Cap")
+            if market_cap is None or pd.isna(market_cap):
+                try:
+                    fast_info = ticker_obj.fast_info
+                    market_cap = fast_info.get("marketCap", fast_info.get("market_cap")) if hasattr(fast_info, "get") else None
+                    if market_cap is not None and float(market_cap) > 0:
+                        current["Market Cap"] = float(market_cap)
+                except Exception:
+                    pass
         return [decode_model(ValuationMeasuresEntry, record, "stock ValuationMeasuresEntry") for record in records]

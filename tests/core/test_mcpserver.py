@@ -13,12 +13,14 @@ from openmarkets.core.runtime import ProviderRuntime
 _SERVICE_NAMES = [
     "AnalysisService",
     "CommoditiesService",
+    "DebateService",
     "CryptoService",
     "FinancialsService",
     "FixedIncomeService",
     "ForexService",
     "FundsService",
     "HoldingsService",
+    "IranMarketService",
     "MacroeconomicsService",
     "MarketsService",
     "OptionsService",
@@ -227,11 +229,11 @@ def test_published_tool_surface_is_explicit():
 
     published = {name: getattr(services, name)().tool_names() for name in services.__all__}
 
-    assert sum(len(names) for names in published.values()) == 125
+    assert sum(len(names) for names in published.values()) == 129
     for names in published.values():
         assert names, "every service must publish at least one tool"
         assert all(
-            name.startswith(("get_", "list_", "search_", "compare_", "calculate_", "backtest_")) for name in names
+            name.startswith(("get_", "list_", "search_", "compare_", "calculate_", "backtest_", "scan_", "adjudicate_", "run_")) for name in names
         )
 
 
@@ -240,7 +242,7 @@ async def test_published_tools_have_directory_quality_metadata():
     """Keep every tool within Anthropic's directory metadata constraints."""
     tools = await mcpserver.create_mcp(mcpserver.Settings(profile="full")).list_tools()
 
-    assert len(tools) == 125
+    assert len(tools) == 129
     for published_tool in tools:
         assert len(published_tool.name) <= 64
         assert published_tool.title
@@ -252,7 +254,7 @@ async def test_published_tools_have_directory_quality_metadata():
         assert published_tool.input_schema["additionalProperties"] is False
         assert published_tool.annotations is not None
         assert published_tool.annotations.title == published_tool.title
-        assert published_tool.annotations.read_only_hint is True
+        assert published_tool.annotations.read_only_hint is (True)
         assert published_tool.annotations.destructive_hint is False
 
 

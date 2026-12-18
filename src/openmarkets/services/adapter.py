@@ -1,4 +1,5 @@
 """Resources shared by explicit MCP adapters, separate from tool publication."""
+from __future__ import annotations
 
 from typing import Any, Callable, ParamSpec, TypeVar, cast
 

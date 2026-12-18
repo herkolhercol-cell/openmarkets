@@ -1,0 +1,25 @@
+name: TSETMC Connectivity Probe
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check TSETMC connectivity
+        run: |
+          URL="https://cdn.tsetmc.com/api/Index/GetIndexB1LastDay/32097828799138957"
+          echo "Checking TSETMC..."
+          curl -L --silent --show-error --max-time 25 \
+            -o response.json -w "HTTP Status: %{http_code}\n" "$URL"
+          python - <<'PY'
+          import json
+          with open("response.json") as f:
+              data = json.load(f)
+          print("Response keys:", list(data.keys()))
+          rows = data.get("indexB1", [])
+          print("Rows:", len(rows))
+          print("Latest rows:", [r for r in rows if r.get("last") is True])
+          PY

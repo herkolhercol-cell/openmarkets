@@ -1,5 +1,6 @@
 {
   "yahoo": [
+    "adjudicate_market_debate",
     "backtest_mean_reversion_strategy",
     "backtest_trend_following_strategy",
     "calculate_asset_correlation_matrix",
@@ -14,6 +15,8 @@
     "get_balance_sheet",
     "get_bollinger_bands",
     "get_call_options",
+    "get_commodity_history",
+    "get_commodity_quote",
     "get_corporate_actions",
     "get_crypto_fear_greed_proxy",
     "get_crypto_history",
@@ -30,6 +33,8 @@
     "get_fast_info",
     "get_financial_calendar",
     "get_financial_summary",
+    "get_forex_history",
+    "get_forex_quote",
     "get_full_analysis",
     "get_full_financials",
     "get_full_holdings",
@@ -91,6 +96,8 @@
     "get_valuation_history",
     "get_volatility_metrics",
     "get_volatility_vix",
+    "run_market_committee",
+    "scan_market_signals",
     "search_screener_matches"
   ],
   "wsj": [
@@ -144,5 +151,8 @@
   ],
   "greenmarkets": [
     "get_fertilizer_price_index"
+  ],
+  "tsetmc": [
+    "get_iran_market_snapshot"
   ]
 }

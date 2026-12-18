@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenMarkets Dashboard</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1120;--panel:#131d30;--line:#26354d;--text:#e7edf7;--muted:#91a1b8;--green:#32c48d;--red:#f07878;--blue:#70a7ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px system-ui,sans-serif}
+main{max-width:1180px;margin:auto;padding:28px 20px}
+header{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:26px}
+h1{font-size:23px;margin:0}h2{font-size:16px;margin:0 0 16px}
+.sub{color:var(--muted);margin-top:6px}.status{color:var(--green);font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:22px}
+.panel,.metric{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:18px}
+.metric small{color:var(--muted)}.metric strong{display:block;font-size:23px;margin-top:12px}
+section{margin-top:22px}.empty{color:var(--muted);padding:24px;text-align:center;border:1px dashed var(--line);border-radius:10px}
+table{width:100%;border-collapse:collapse}th,td{text-align:right;padding:12px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-weight:500}
+.actions{display:flex;gap:8px;flex-wrap:wrap}button{background:#203451;color:var(--text);border:1px solid #385477;border-radius:8px;padding:9px 13px;cursor:pointer}
+button:hover{background:#294568}.positive{color:var(--green)}.negative{color:var(--red)}
+@media(max-width:760px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}header{align-items:flex-start;flex-direction:column}main{padding:18px 12px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div><h1>OpenMarkets</h1><div class="sub">داشبورد بازار و مدیریت عملکرد سیگنال‌ها</div></div>
+<div class="status" id="connection">در انتظار اتصال به میزبان MCP</div>
+</header>
+<div class="grid">
+<div class="metric"><small>شاخص‌های جهانی</small><strong id="indices-count">—</strong></div>
+<div class="metric"><small>وضعیت بازار آمریکا</small><strong id="market-status">—</strong></div>
+<div class="metric"><small>سیگنال‌های ثبت‌شده</small><strong id="signals-count">۰</strong></div>
+<div class="metric"><small>عملکرد معاملات اجراشده</small><strong id="pnl">—</strong></div>
+</div>
+<section class="panel"><h2>بازار بورس تهران</h2><div id="iran-market" class="empty">در حال دریافت اطلاعات شاخص کل...</div></section>
+<section class="panel">
+<h2>نمای کلی بازار</h2>
+<div id="indices" class="empty">داده‌های شاخص‌ها پس از اتصال بارگذاری می‌شوند.</div>
+</section>
+<section class="panel">
+<h2>دفتر سیگنال‌ها</h2>
+<div class="sub">وضعیت اجرای معامله و نتیجه بازار جداگانه ثبت می‌شوند.</div>
+<div id="journal" class="empty">در حال بارگذاری دفتر سیگنال‌ها...</div>
+</section>
+<section class="panel">
+<h2>عملکرد تحلیل‌گران و ارائه‌دهندگان سیگنال</h2>
+<div id="performance" class="empty">در حال بارگذاری گزارش عملکرد...</div>
+</section>
+<section class="panel"><h2>کالا و انرژی</h2><div id="commodities" class="empty">در حال بارگذاری...</div></section>
+<section class="panel"><h2>ارزهای اصلی</h2><div id="forex" class="empty">در حال بارگذاری...</div></section>
+<section class="panel"><h2>رمزارزها</h2><div id="crypto" class="empty">در حال بارگذاری...</div></section>
+<section class="panel"><h2>اختیار معامله AAPL</h2><div id="options" class="empty">در حال بارگذاری...</div></section>
+</main>
+</body>
+</html>

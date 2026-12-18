@@ -1,4 +1,5 @@
 """Service layer for SEC EDGAR regulatory filings and XBRL financial disclosures."""
+from __future__ import annotations
 
 from typing import Annotated
 

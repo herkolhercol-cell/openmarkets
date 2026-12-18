@@ -458,3 +458,18 @@ def test_minimum_variance_correlated_assets_have_analytic_interior_solution():
     prices = pd.DataFrame(np.vstack([np.ones(2), np.cumprod(1 + returns, axis=0)]))
     allocations = compute_minimum_variance_weights(prices)
     assert [allocation["weight_percent"] for allocation in allocations] == pytest.approx([80.0, 20.0], abs=0.01)
+
+
+
+
+def test_prepare_price_history_drops_rows_after_long_missing_price_gaps():
+    from openmarkets.core.quant import prepare_price_history
+
+    prices = pd.DataFrame(
+        {"A": [100.0, np.nan, np.nan, 110.0, 120.0], "B": [50.0, 51.0, 52.0, 53.0, 54.0]},
+        index=pd.date_range("2024-01-01", periods=5),
+    )
+    result = prepare_price_history(prices)
+    assert result.prices["A"].tolist() == [100.0, 100.0, 110.0, 120.0]
+    assert result.filled_values == 1
+    assert result.dropped_observations == 1

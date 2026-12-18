@@ -3,7 +3,6 @@
 Provides a lightweight time-to-live caching mechanism to protect upstream
 Yahoo Finance endpoints against repetitive queries and rate-limiting.
 """
-
 from __future__ import annotations
 
 import copy

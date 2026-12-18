@@ -3,6 +3,7 @@
 Fetches cryptocurrency information, historical data and sentiment
 indicators from yfinance.
 """
+from __future__ import annotations
 
 import math
 

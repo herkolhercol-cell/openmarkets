@@ -131,9 +131,9 @@ modules. See [installation](docs/installation.md) for the selection rules.
 
 ---
 
-## 🛠️ Complete Directory of 125 MCP Tools
+## 🛠️ Complete Directory of 129 MCP Tools
 
-Open Markets publishes **125 strictly-typed, Pydantic-validated tools** across **17 domain services**:
+Open Markets publishes **129 strictly-typed, Pydantic-validated tools** across **19 domain services**:
 
 
 
@@ -154,7 +154,7 @@ Open Markets publishes **125 strictly-typed, Pydantic-validated tools** across *
 - `get_quick_technical_indicators(ticker)`: Lightweight 50-day & 200-day moving average levels.
 - `get_valuation_history(ticker)`: Quarterly & annual historical valuation ratios (P/E, P/S, P/B, EV/EBITDA).
 
-### 2. Technical Analysis (`TechnicalAnalysisService` — 8 tools)
+### 2. Technical Analysis (`TechnicalAnalysisService` — 9 tools)
 - `get_technical_indicators(ticker, period)`: Comprehensive moving averages and 52-week position metrics.
 - `get_volatility_metrics(ticker, period)`: Annualized volatility, maximum daily gains/losses, win/loss day ratios.
 - `get_support_resistance_levels(ticker, period)`: Identified dynamic support and resistance price floors/ceilings.
@@ -164,6 +164,7 @@ Open Markets publishes **125 strictly-typed, Pydantic-validated tools** across *
 - `get_rsi(ticker, window, period, interval, source)`: Wilder RSI with explicit warm-up handling.
 - `get_macd(ticker, fast_window, slow_window, signal_window, source)`: MACD, signal and histogram using shared local calculations.
 - `get_bollinger_bands(ticker, window, multiplier, source)`: Bands using population standard deviation.
+- `scan_market_signals(tickers, period, source)`: Daily BUY/SELL/HOLD scan using EMA20/50, RSI14 and MACD, with scored reasons.
 
 ### 3. Financial Statements & SEC Filings (`FinancialsService` — 9 tools)
 - `get_curated_financials(ticker)`: Context-efficient financial performance and solvency snapshot.
@@ -298,6 +299,23 @@ Open Markets publishes **125 strictly-typed, Pydantic-validated tools** across *
 - `calculate_factor_exposures(ticker, period)`: Multi-factor linear regression estimating systematic market loadings (SPY, QQQ, IWM, TLT, GLD) and Jensen's Alpha.
 
 
+### 18. Evidence-Weighted Trading Debate (`DebateService` — 2 tools)
+- `run_market_committee(tickers, period)`: Run the specialist trading committee and central evidence-weighted judge.
+- `adjudicate_market_debate(symbol, reports, position, max_evidence_age_hours)`: Evidence-weighted specialist adjudication using confidence, track record, evidence quality and freshness, with dissent reporting and risk-manager veto.
+
+
+
+### 19. Tehran Stock Exchange (`IranMarketService` — 1 tool)
+- `get_iran_market_snapshot()`: Latest official Tehran Stock Exchange total index snapshot from TSETMC, including index value, percentage change, date and time.
+
+### 20. Signal Journal & Performance (HTTP Full Profile — 4 tools)
+- `record_signal(signal)`: Store an immutable original trading signal.
+- `record_signal_event(signal_id, event)`: Append execution decisions, fills, target hits, stop hits and exits.
+- `get_signal_journal(limit)`: Retrieve recorded signals and their event history.
+- `get_signal_performance()`: Aggregate analyst/provider scorecards and trade outcome metrics.
+
+### 21. MCP Apps Dashboard (HTTP Full Profile — 1 tool)
+- `openmarkets_dashboard()`: Open the interactive OpenMarkets dashboard with global indices, US market status, Tehran Stock Exchange snapshot, signal journal and performance views.
 
 ---
 

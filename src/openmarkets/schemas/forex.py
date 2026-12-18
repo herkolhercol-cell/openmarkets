@@ -19,8 +19,8 @@ class ForexHistoryPoint(BaseModel):
 class ForexQuote(BaseModel):
     """Real-time or latest exchange rate quote for a currency pair."""
 
-    source: Literal["wsj"] = "wsj"
-    adjustment: Literal["wsj_native"] = "wsj_native"
+    source: Literal["wsj", "yahoo"] = "wsj"
+    adjustment: Literal["wsj_native", "yahoo_native"] = "wsj_native"
 
     pair: str = Field(description="Currency pair symbol (e.g. 'EURUSD', 'USDJPY', 'DXY')")
     name: str = Field(description="Descriptive name (e.g. 'EUR/USD')")
@@ -34,8 +34,8 @@ class ForexQuote(BaseModel):
 class ForexHistory(BaseModel):
     """Historical timeseries for a currency pair."""
 
-    source: Literal["wsj"] = "wsj"
-    adjustment: Literal["wsj_native"] = "wsj_native"
+    source: Literal["wsj", "yahoo"] = "wsj"
+    adjustment: Literal["wsj_native", "yahoo_native"] = "wsj_native"
 
     pair: str = Field(description="Currency pair symbol")
     name: str = Field(description="Descriptive name")

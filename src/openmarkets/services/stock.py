@@ -5,6 +5,7 @@ dividends, financial summaries, risk metrics, technical indicators, splits,
 corporate actions, and news. Acts as an intermediary between the MCP tools
 layer and repository layer.
 """
+from __future__ import annotations
 
 from typing import Annotated, Any
 

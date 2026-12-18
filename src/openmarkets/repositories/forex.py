@@ -68,6 +68,11 @@ class WSJForexRepository(ProviderAdapter):
         session = self.session
         normalized_pair = self._normalize_pair(pair)
         wsj_key, name, _, _ = resolve_wsj_key(normalized_pair)
+        if normalized_pair == "DXY":
+            if not wsj_key.startswith("INDEX/"):
+                raise ValueError("DXY must resolve to a WSJ index key")
+        elif not wsj_key.startswith("CURRENCY/"):
+            raise ValueError(f"Unsupported or invalid forex pair: {normalized_pair}")
         raw = fetch_wsj_timeseries(
             wsj_key=wsj_key,
             step=step,
@@ -120,3 +125,61 @@ class WSJForexRepository(ProviderAdapter):
     def get_dollar_index_dxy(self) -> ForexQuote:
         """Fetch current US Dollar Index (DXY) quote."""
         return self.get_forex_quote("DXY")
+
+
+class YahooForexHistoryRepository(ProviderAdapter):
+    """Forex history backed explicitly by Yahoo Finance chart API."""
+
+    SYMBOLS = {
+        "EURUSD": ("EURUSD=X", "EUR/USD"),
+        "GBPUSD": ("GBPUSD=X", "GBP/USD"),
+        "AUDUSD": ("AUDUSD=X", "AUD/USD"),
+        "USDJPY": ("JPY=X", "USD/JPY"),
+    }
+
+    @provider_operation
+    def get_forex_quote(self, pair: str) -> ForexQuote:
+        from openmarkets.repositories.yahoo_chart import fetch_yahoo_chart
+
+        normalized = WSJForexRepository._normalize_pair(pair)
+        if normalized not in self.SYMBOLS:
+            raise ValueError(f"No verified Yahoo symbol mapping for {normalized}")
+        ticker, name = self.SYMBOLS[normalized]
+        timeout = self._runtime.execution.timeout if self._runtime else 10.0
+        bars = fetch_yahoo_chart(self.session, ticker, "D7", "PT1M", timeout)
+        if not bars:
+            raise DataUnavailableError(f"No quote data available for currency pair {normalized}")
+        latest = bars[-1]
+        return ForexQuote(source="yahoo", adjustment="yahoo_native", pair=normalized, name=name, rate=latest["close"], date=latest["date"][:10], timestamp=latest["timestamp"], base_currency=normalized[:3], quote_currency=normalized[3:])
+
+    @provider_operation
+    def get_forex_history(
+        self, pair: str, timeframe: str = "P1Y", step: str = "P1D"
+    ) -> ForexHistory:
+        from openmarkets.repositories.yahoo_chart import fetch_yahoo_chart
+
+        normalized = WSJForexRepository._normalize_pair(pair)
+        if normalized not in self.SYMBOLS:
+            raise ValueError(f"No verified Yahoo symbol mapping for {normalized}")
+
+        ticker, name = self.SYMBOLS[normalized]
+        timeout = self._runtime.execution.timeout if self._runtime else 10.0
+        bars = fetch_yahoo_chart(self.session, ticker, timeframe, step, timeout)
+        points = [
+            ForexHistoryPoint(
+                timestamp=row["timestamp"],
+                date=row["date"],
+                open=row["open"],
+                high=row["high"],
+                low=row["low"],
+                close=row["close"],
+            )
+            for row in bars
+        ]
+        return ForexHistory(
+            source="yahoo",
+            adjustment="yahoo_native",
+            pair=normalized,
+            name=name,
+            data_points=points,
+        )

@@ -1,4 +1,5 @@
 """Validation helpers at external provider boundaries."""
+from __future__ import annotations
 
 import threading
 from collections.abc import Mapping

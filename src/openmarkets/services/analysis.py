@@ -4,6 +4,7 @@ Provides business logic layer for retrieving analyst recommendations,
 earnings estimates, revenue estimates, growth projections, and price targets.
 Acts as an intermediary between the MCP tools layer and repository layer.
 """
+from __future__ import annotations
 
 from curl_cffi.requests import Session
 

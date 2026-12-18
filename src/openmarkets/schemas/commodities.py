@@ -22,8 +22,8 @@ class CommodityHistoryPoint(BaseModel):
 class CommodityQuote(BaseModel):
     """Current price quote and summary for a commodity."""
 
-    source: Literal["wsj"] = "wsj"
-    adjustment: Literal["wsj_native"] = "wsj_native"
+    source: Literal["wsj", "yahoo"] = "wsj"
+    adjustment: Literal["wsj_native", "yahoo_native"] = "wsj_native"
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -33,13 +33,14 @@ class CommodityQuote(BaseModel):
     unit: str = Field(..., description="Trading unit (e.g. USD/bbl, USD/troy oz, USD/bushel)")
     price: float = Field(..., description="Current / last settlement price")
     date: str = Field(..., description="Date of the quote in YYYY-MM-DD format")
+    timestamp: int | None = Field(default=None, description="Epoch timestamp of the latest observation in milliseconds")
 
 
 class CommodityHistory(BaseModel):
     """Historical timeseries of commodity prices."""
 
-    source: Literal["wsj"] = "wsj"
-    adjustment: Literal["wsj_native"] = "wsj_native"
+    source: Literal["wsj", "yahoo"] = "wsj"
+    adjustment: Literal["wsj_native", "yahoo_native"] = "wsj_native"
 
     model_config = ConfigDict(populate_by_name=True)
 

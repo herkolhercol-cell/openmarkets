@@ -4,12 +4,17 @@ Provides business logic for retrieving technical indicators, volatility metrics,
 support and resistance levels for stock analysis. Acts as an intermediary between
 the MCP tools layer and repository layer.
 """
+from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+import math
 from typing import Annotated
 
 from curl_cffi.requests import Session
 from pydantic import Field
 
+from openmarkets.core import indicators
+from openmarkets.core.market_structure import analyze_market_structure
 from openmarkets.core.provider import validate_provider_resources
 from openmarkets.core.runtime import ProviderRuntime
 from openmarkets.core.types import AnnualizationFactor, Interval, Period, Ticker
@@ -60,6 +65,174 @@ class TechnicalAnalysisService(ServiceAdapter):
     def repository(self) -> TechnicalIndicatorRepository:
         """The dependency selected at construction; create a new service to replace it."""
         return self._repository
+
+    @tool
+    def scan_market_signals(
+        self,
+        tickers: list[Ticker],
+        period: Period = "6mo",
+        *,
+        source: PriceSource | None = None,
+        adjusted: bool = False,
+    ) -> dict[str, object]:
+        """Scan symbols using EMA20/50, RSI14 and MACD; return BUY/SELL/HOLD with reasons."""
+        selected_source = self.resolve_source("scan_market_signals", source)
+        results = []
+        for ticker in dict.fromkeys(tickers):
+            try:
+                history = self.repository.history_reader.get_history(
+                    ticker, period, "1d", source=selected_source, adjusted=adjusted
+                )
+                closes = [bar.close for bar in history.data_points]
+                valid = [i for i, value in enumerate(closes) if value is not None]
+                if len(valid) < 60:
+                    raise ValueError("At least 60 valid daily closes are required")
+                index = valid[-1]
+                observed_at = history.data_points[index].date
+                now = datetime.now(timezone.utc)
+                if observed_at.tzinfo is None:
+                    observed_at = observed_at.replace(tzinfo=timezone.utc)
+                age = now - observed_at.astimezone(timezone.utc)
+                if age < -timedelta(minutes=5):
+                    raise ValueError(f"Latest daily candle is future-dated: {observed_at.isoformat()}")
+                if age > timedelta(days=7):
+                    raise ValueError(f"Latest daily candle is stale ({age.days} days old): {observed_at.isoformat()}")
+                price = closes[index]
+                ema20 = indicators.ema(closes, 20)[index]
+                ema50 = indicators.ema(closes, 50)[index]
+                rsi14 = indicators.rsi(closes, 14)[index]
+                macd_value = indicators.macd(closes, 12, 26, 9)[index]
+                if any(value is None for value in (price, ema20, ema50, rsi14, macd_value)):
+                    raise ValueError("Insufficient continuous observations for indicator warm-up")
+
+                macd_line, macd_signal, macd_histogram = macd_value
+                score = 0
+                reasons = []
+                if price > ema20 > ema50:
+                    score += 2
+                    reasons.append("قیمت بالای EMA20 و EMA20 بالای EMA50: روند صعودی")
+                elif price < ema20 < ema50:
+                    score -= 2
+                    reasons.append("قیمت زیر EMA20 و EMA20 زیر EMA50: روند نزولی")
+                else:
+                    reasons.append("میانگین‌ها هم‌جهت نیستند: روند نامشخص")
+
+                if macd_histogram > 1e-10:
+                    score += 1
+                    reasons.append("هیستوگرام MACD مثبت است")
+                elif macd_histogram < -1e-10:
+                    score -= 1
+                    reasons.append("هیستوگرام MACD منفی است")
+
+                if rsi14 >= 55:
+                    score += 1
+                    reasons.append("RSI بالای 55: مومنتوم صعودی")
+                elif rsi14 <= 45:
+                    score -= 1
+                    reasons.append("RSI زیر 45: مومنتوم نزولی")
+                else:
+                    reasons.append("RSI در محدوده خنثی است")
+
+                prior_volumes = [bar.volume for bar in history.data_points[max(0, index - 20):index] if bar.volume is not None and bar.volume > 0]
+                current_volume = history.data_points[index].volume
+                volume_ratio = current_volume / (sum(prior_volumes) / len(prior_volumes)) if current_volume is not None and current_volume > 0 and len(prior_volumes) >= 10 else None
+                if volume_ratio is not None and volume_ratio >= 1.2 and score != 0:
+                    score += 1 if score > 0 else -1
+                    reasons.append("حجم معاملات " + str(round(volume_ratio, 2)) + " برابر میانگین ۲۰ روز قبل است: تأیید سیگنال")
+                elif volume_ratio is not None:
+                    reasons.append("حجم معاملات " + str(round(volume_ratio, 2)) + " برابر میانگین است: تأیید حجمی ندارد")
+                four_hour_trend = "unavailable"
+                four_hour_candles = []
+                try:
+                    hourly = self.repository.history_reader.get_history(ticker, period, "1h", source=selected_source, adjusted=adjusted)
+                    buckets = {}
+                    for bar in hourly.data_points:
+                        if all(value is not None for value in (bar.open, bar.high, bar.low, bar.close)):
+                            key = int(bar.date.timestamp() // 14400)
+                            buckets.setdefault(key, []).append(bar)
+                    for bucket, bars in buckets.items():
+                        if (bucket + 1) * 14400 > now.timestamp():
+                            continue
+                        bars.sort(key=lambda item: item.date)
+                        if len(bars) == 4 and all((bars[j].date - bars[j-1].date).total_seconds() == 3600 for j in range(1, 4)):
+                            four_hour_candles.append({"open": bars[0].open, "high": max(b.high for b in bars), "low": min(b.low for b in bars), "close": bars[-1].close, "volume": sum(b.volume or 0 for b in bars)})
+                    four_closes = [bar["close"] for bar in four_hour_candles]
+                    if len(four_closes) >= 60:
+                        four_ema20 = indicators.ema(four_closes, 20)[-1]
+                        four_ema50 = indicators.ema(four_closes, 50)[-1]
+                        if four_closes[-1] > four_ema20 > four_ema50:
+                            four_hour_trend = "bullish"
+                            score += 2
+                            reasons.append("روند چهار‌ساعته صعودی است: تأیید خرید")
+                        elif four_closes[-1] < four_ema20 < four_ema50:
+                            four_hour_trend = "bearish"
+                            score -= 2
+                            reasons.append("روند چهار‌ساعته نزولی است: تأیید فروش")
+                        else:
+                            four_hour_trend = "neutral"
+                            reasons.append("روند چهار‌ساعته خنثی است: تأیید جهت ندارد")
+                    else:
+                        reasons.append("داده کافی برای تأیید روند چهار‌ساعته وجود ندارد")
+                except Exception as hourly_error:
+                    reasons.append("تأیید چهار‌ساعته در دسترس نیست: " + str(hourly_error))
+                daily_ohlc = [{k: getattr(bar, k) for k in ("open", "high", "low", "close", "volume")} for bar in history.data_points[:index+1]]
+                market_analysis = analyze_market_structure(daily_ohlc)
+                four_hour_market_analysis = analyze_market_structure(four_hour_candles)
+                signal = "BUY" if score >= 3 else "SELL" if score <= -3 else "HOLD"
+
+                true_ranges = [max(b.high-b.low, abs(b.high-closes[j-1]), abs(b.low-closes[j-1])) for j,b in enumerate(history.data_points[:index+1]) if j>0 and b.high is not None and b.low is not None and closes[j-1] is not None]
+                atr14 = sum(true_ranges[-14:])/14 if len(true_ranges)>=14 else None
+                if atr14 is not None and (not math.isfinite(atr14) or atr14 <= 0):
+                    atr14 = None
+                entry = price
+                stop_loss = target1 = target2 = risk_reward = None
+                if (atr14 is None or not math.isfinite(entry) or entry <= 0) and signal in ("BUY", "SELL"):
+                    signal = "HOLD"
+                if atr14 is not None and signal == "BUY":
+                    stop_loss, target1, target2, risk_reward = entry-1.5*atr14, entry+3*atr14, entry+4.5*atr14, 2.0
+                elif atr14 is not None and signal == "SELL":
+                    stop_loss, target1, target2, risk_reward = entry+1.5*atr14, entry-3*atr14, entry-4.5*atr14, 2.0
+                if signal in ("BUY", "SELL"):
+                    plan_values = (entry, stop_loss, target1, target2)
+                    valid_values = all(math.isfinite(value) and value > 0 for value in plan_values)
+                    valid_geometry = (stop_loss < entry < target1 <= target2) if signal == "BUY" else (stop_loss > entry > target1 >= target2)
+                    if not valid_values or not valid_geometry:
+                        signal = "HOLD"
+                        stop_loss = target1 = target2 = risk_reward = None
+                results.append({
+                    "ticker": ticker,
+                    "signal": signal,
+                    "score": score,
+                    "price": price,
+                    "entry": entry,
+                    "atr14": atr14,
+                    "stop_loss": stop_loss,
+                    "target1": target1,
+                    "target2": target2,
+                    "risk_reward": risk_reward,
+                    "date": history.data_points[index].date.isoformat(),
+                    "ema20": ema20,
+                    "ema50": ema50,
+                    "rsi14": rsi14,
+                    "macd": macd_line,
+                    "macd_signal": macd_signal,
+                    "macd_histogram": macd_histogram,
+                    "volume_ratio": volume_ratio,
+                    "four_hour_trend": four_hour_trend,
+                    "four_hour_candles": len(four_hour_candles),
+                    "market_analysis": market_analysis,
+                    "four_hour_market_analysis": four_hour_market_analysis,
+                    "reasons": reasons,
+                    "source": history.source,
+                })
+            except Exception as exc:
+                results.append({"ticker": ticker, "error": str(exc)})
+        return {
+            "signals": results,
+            "scanned": len(results),
+            "method": "EMA20/EMA50 + RSI14 + MACD + volume + 4h trend confirmation",
+            "disclaimer": "Signals are technical snapshots, not guaranteed returns or personalized financial advice.",
+        }
 
     @tool
     def get_technical_indicators(

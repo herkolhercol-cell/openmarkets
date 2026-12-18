@@ -139,7 +139,7 @@ def test_full_selection_follows_the_module_catalog():
         ("overview", 8500, 35000),
         ("research", 10000, 35000),
         ("trading", 12000, 30000),
-        ("macro", 20000, 60000),
+        ("macro", 20000, 62000),
         ("portfolio", 14000, 55000),
     ],
 )

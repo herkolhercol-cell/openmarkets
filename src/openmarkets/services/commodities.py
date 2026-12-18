@@ -1,12 +1,17 @@
 """Service layer for commodities and futures market data operations."""
+from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from curl_cffi.requests import Session
 
 from openmarkets.core.provider import validate_provider_resources
 from openmarkets.core.runtime import ProviderRuntime
-from openmarkets.repositories.commodities import CommoditiesRepository, WSJCommoditiesRepository
+from openmarkets.repositories.commodities import (
+    CommoditiesRepository,
+    WSJCommoditiesRepository,
+    YahooCommoditiesHistoryRepository,
+)
 from openmarkets.repositories.greenmarkets import GreenMarketsRepository
 from openmarkets.schemas.commodities import (
     CommodityHistory,
@@ -31,6 +36,7 @@ class CommoditiesService(ServiceAdapter):
         *,
         runtime: ProviderRuntime | None = None,
         fertilizer_repository: GreenMarketsRepository | None = None,
+        yahoo_history_repository: YahooCommoditiesHistoryRepository | None = None,
     ) -> None:
         """Initialize the CommoditiesService.
 
@@ -43,6 +49,11 @@ class CommoditiesService(ServiceAdapter):
             repository if repository is not None else WSJCommoditiesRepository(session=session, runtime=runtime),
             runtime=runtime,
             session=session,
+        )
+
+        self._yahoo_history_repository = validate_provider_resources(
+            yahoo_history_repository or YahooCommoditiesHistoryRepository(session=session, runtime=runtime),
+            runtime=runtime, session=session,
         )
 
         self._fertilizer_repository = validate_provider_resources(
@@ -63,16 +74,19 @@ class CommoditiesService(ServiceAdapter):
         return self._repository
 
     @tool
-    @service_cached(ttl=300.0)
+    @service_cached(ttl=30.0)
     def get_commodity_quote(
         self,
         symbol: Annotated[
             str,
             "Commodity symbol or alias (e.g. 'CRUDE_OIL', 'BRENT_CRUDE', 'NATURAL_GAS', 'GOLD', 'SILVER', 'COPPER', 'WHEAT', 'CORN', 'SOYBEANS')",
         ],
+        source: Literal["wsj", "yahoo"] | None = None,
     ) -> CommodityQuote:
         """Retrieve the latest price quote for a physical commodity or futures contract."""
-        return self.repository.get_commodity_quote(symbol=symbol)
+        selected = self.resolve_source("get_commodity_quote", source)
+        repository = self._yahoo_history_repository if selected == "yahoo" else self.repository
+        return repository.get_commodity_quote(symbol=symbol)
 
     @tool
     @service_cached(ttl=300.0)
@@ -84,13 +98,12 @@ class CommoditiesService(ServiceAdapter):
         ],
         timeframe: Annotated[str, "Time span duration: 'D7' (7 days), 'M1' (1 month), 'P1Y' (1 year), 'all'"] = "P1Y",
         step: Annotated[str, "Bar frequency: 'P1D' (daily), 'PT1M' (1-minute intraday)"] = "P1D",
+        source: Literal["wsj", "yahoo"] | None = None,
     ) -> CommodityHistory:
-        """Retrieve historical price timeseries for a physical commodity or future."""
-        return self.repository.get_commodity_history(
-            symbol=symbol,
-            timeframe=timeframe,
-            step=step,
-        )
+        """Fetch historical commodity price bars."""
+        selected = self.resolve_source("get_commodity_history", source)
+        repository = self._yahoo_history_repository if selected == "yahoo" else self.repository
+        return repository.get_commodity_history(symbol=symbol, timeframe=timeframe, step=step)
 
     @tool
     @service_cached(ttl=300.0)

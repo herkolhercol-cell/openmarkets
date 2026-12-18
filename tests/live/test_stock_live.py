@@ -83,6 +83,9 @@ def test_yahoo_history_adjustments_match_raw_chart_observations():
             if close is not None and adjusted_close is not None
         ]
         assert samples
+        current_day = datetime.now(timezone).date()
+        samples = [sample for sample in samples if sample[0] < current_day]
+        assert samples, "No completed daily candles available for comparison"
         repository = YahooHistoryRepository(runtime=runtime)
         for total_return in (False, True):
             history = repository.get_history("AAPL", "3mo", "1d", adjusted=total_return)

@@ -97,3 +97,15 @@ def test_request_state_keys_accept_key_ring_and_environment(monkeypatch):
     monkeypatch.setenv("OPENMARKETS_REQUEST_STATE_KEYS", "a" * 32 + ", " + "b" * 32)
     settings = config.Settings()
     assert config.parse_request_state_keys(settings.request_state_keys) == ["a" * 32, "b" * 32]
+
+
+
+def test_tsetmc_index_url_default_and_environment(monkeypatch):
+    default = config.Settings()
+    assert default.tsetmc_index_url == (
+        "https://cdn.tsetmc.com/api/Index/GetIndexB1LastDay/32097828799138957"
+    )
+
+    monkeypatch.setenv("OPENMARKETS_TSETMC_INDEX_URL", "https://proxy.example/tsetmc")
+    settings = config.Settings()
+    assert settings.tsetmc_index_url == "https://proxy.example/tsetmc"

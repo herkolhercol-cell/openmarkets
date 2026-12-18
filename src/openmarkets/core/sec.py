@@ -4,6 +4,7 @@ Communicates directly with the US Securities and Exchange Commission (SEC) EDGAR
 public REST APIs (data.sec.gov and www.sec.gov) using compliant User-Agent headers
 and automatic CIK resolution across 10,000+ public registrants.
 """
+from __future__ import annotations
 
 import threading
 import time

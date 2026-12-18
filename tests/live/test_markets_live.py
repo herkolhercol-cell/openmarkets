@@ -50,3 +50,20 @@ def test_get_volatility_vix_live(source):
         assert vix.source == source
         assert vix.symbol == "VIX"
         assert vix.value > 0
+
+
+def test_iran_market_snapshot_against_real_tsetmc_api():
+    from openmarkets.schemas.iran_market import IranMarketSnapshot
+    from openmarkets.services.iran_market import IranMarketService
+    from tests.live.conftest import tolerate_network_errors
+
+    with tolerate_network_errors("TSETMC Tehran Stock Exchange index"):
+        snapshot = IranMarketService().get_iran_market_snapshot()
+
+        assert isinstance(snapshot, IranMarketSnapshot)
+        assert snapshot.provider == "TSETMC"
+        assert snapshot.index_code == "32097828799138957"
+        assert snapshot.value > 0
+        assert -100 <= snapshot.change_percent <= 100
+        assert len(snapshot.date) == 10
+        assert len(snapshot.time) == 8

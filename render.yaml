@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: openmarkets
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Containerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: OPENMARKETS_TRANSPORT
+        value: http
+      - key: OPENMARKETS_HOST
+        value: 0.0.0.0
+      - key: OPENMARKETS_PORT
+        value: 8000
+      - key: OPENMARKETS_HTTP_AUTH_ENABLED
+        value: true
+      - key: OPENMARKETS_HTTP_AUTH_SECRET
+        generateValue: true
+      - key: OPENMARKETS_HTTP_ALLOWED_HOSTS
+        value: openmarkets.onrender.com:*
+      - key: OPENMARKETS_SIGNAL_DB_PATH
+        value: /tmp/signals.db

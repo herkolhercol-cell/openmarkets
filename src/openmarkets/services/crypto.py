@@ -4,6 +4,7 @@ Provides business logic for retrieving cryptocurrency information, historical da
 top cryptocurrencies by market cap, and sentiment indicators. Acts as an intermediary
 between the MCP tools layer and repository layer.
 """
+from __future__ import annotations
 
 from typing import Annotated
 

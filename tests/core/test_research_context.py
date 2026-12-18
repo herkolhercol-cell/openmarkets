@@ -16,7 +16,7 @@ from openmarkets.core.research_context import register_research_context
 @pytest.mark.parametrize(
     ("settings", "expected_prompts", "providers"),
     [
-        (Settings(), {"company_research", "portfolio_review"}, {"yahoo", "wsj", "fred", "sec", "greenmarkets"}),
+        (Settings(), {"company_research", "portfolio_review"}, {"yahoo", "wsj", "fred", "sec", "greenmarkets", "tsetmc"}),
         (Settings(profile="overview"), {"company_research"}, {"yahoo", "wsj", "fred"}),
         (Settings(profile="sec"), set(), {"sec"}),
         (Settings(profile="full", providers="wsj"), set(), {"wsj"}),

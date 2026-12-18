@@ -38,6 +38,8 @@ from openmarkets.core.profiles import (
 )
 from openmarkets.core.research_context import register_research_context
 from openmarkets.core.runtime import ProviderRuntime
+from openmarkets.ui.app import create_dashboard_app
+from openmarkets.ui.mobile_api import mobile_routes
 
 logger = logging.getLogger(__name__)
 
@@ -88,7 +90,7 @@ class BearerAuthMiddleware(BaseHTTPMiddleware):
         self.secret = secret
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
-        public_paths = ("/health", "/metrics", "/.well-known/openai-apps-challenge")
+        public_paths = ("/health", "/metrics", "/app", "/.well-known/openai-apps-challenge")
         if request.method == "OPTIONS" or request.url.path in public_paths:
             return await call_next(request)
 
@@ -158,6 +160,8 @@ class CORSMCPServer(MCPServer):
     def streamable_http_app(self, **kwargs: Any) -> Starlette:
         """Return the StreamableHTTP application with auth, CORS, and metrics."""
         application = super().streamable_http_app(**kwargs)
+        if hasattr(application, "routes"):
+            application.routes.extend(mobile_routes(self))
         self._add_observability_routes(application)
         self._add_auth_middleware(application)
         self._add_cors_middleware(application)
@@ -308,7 +312,7 @@ def _create_server(configuration: Settings) -> CORSMCPServer:
     request_state_security = (
         RequestStateSecurity(keys=request_state_keys, audience=configuration.name) if request_state_keys else None
     )
-    runtime = ProviderRuntime(configuration.timeout, providers=selected_providers(configuration.providers))
+    runtime = ProviderRuntime(configuration.timeout, providers=selected_providers(configuration.providers), llm_base_url=configuration.llm_base_url, llm_api_key=configuration.llm_api_key, llm_model=configuration.llm_model, llm_timeout=configuration.llm_timeout)
     try:
         return CORSMCPServer(
             name=configuration.name,
@@ -322,6 +326,7 @@ def _create_server(configuration: Settings) -> CORSMCPServer:
             auth_secret=configuration.http_auth_secret,
             openai_apps_challenge_token=configuration.openai_apps_challenge_token,
             provider_runtime=runtime,
+            extensions=[create_dashboard_app()] if configuration.transport == "http" and configuration.profile == "full" and not configuration.modules and configuration.providers == "all" else [],
         )
     except BaseException:
         runtime.close()
@@ -350,6 +355,10 @@ def create_mcp(config: Settings | None = None) -> CORSMCPServer:
             providers=configuration.providers,
             runtime=server.provider_runtime,
         )
+        if configuration.transport == "http" and configuration.profile == "full" and not configuration.modules and configuration.providers == "all":
+            from openmarkets.services.signal_journal import SignalJournalService
+
+            SignalJournalService(configuration.signal_db_path).register_tool_methods(server)
         register_research_context(server, published_sources)
     except BaseException:
         server.close()

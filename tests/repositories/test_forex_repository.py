@@ -91,3 +91,52 @@ def test_get_dollar_index_dxy():
         assert isinstance(dxy, ForexQuote)
         assert dxy.pair == "DXY"
         assert dxy.rate == 99.50
+
+
+def test_yahoo_forex_history_maps_symbol_and_preserves_candles():
+    from openmarkets.repositories.forex import YahooForexHistoryRepository
+
+    repo = YahooForexHistoryRepository()
+    bars = [{
+        "timestamp": 1797022800000,
+        "date": "2026-12-11T21:00:00+00:00",
+        "open": 1.08,
+        "high": 1.09,
+        "low": 1.07,
+        "close": 1.085,
+        "volume": None,
+    }]
+    with patch("openmarkets.repositories.yahoo_chart.fetch_yahoo_chart", return_value=bars) as fetch:
+        history = repo.get_forex_history("eurusd", timeframe="D7", step="PT5M")
+
+    fetch.assert_called_once_with(repo.session, "EURUSD=X", "D7", "PT5M", 10.0)
+    assert history.source == "yahoo"
+    assert history.adjustment == "yahoo_native"
+    assert history.pair == "EURUSD"
+    assert history.data_points[0].close == 1.085
+
+
+def test_yahoo_forex_history_rejects_unmapped_symbol():
+    import pytest
+
+    from openmarkets.repositories.forex import YahooForexHistoryRepository
+
+    repo = YahooForexHistoryRepository()
+    with patch("openmarkets.repositories.yahoo_chart.fetch_yahoo_chart") as fetch:
+        with pytest.raises(ValueError, match="No verified Yahoo symbol mapping"):
+            repo.get_forex_history("USDCAD")
+    fetch.assert_not_called()
+
+
+def test_yahoo_forex_quote_uses_latest_candle():
+    from openmarkets.repositories.forex import YahooForexHistoryRepository
+
+    repo = YahooForexHistoryRepository()
+    bars = [{"timestamp": 1797022800000, "date": "2026-12-11T21:00:00+00:00", "open": 1.08, "high": 1.09, "low": 1.07, "close": 1.085, "volume": None}]
+    with patch("openmarkets.repositories.yahoo_chart.fetch_yahoo_chart", return_value=bars) as fetch:
+        quote = repo.get_forex_quote("eurusd")
+    fetch.assert_called_once_with(repo.session, "EURUSD=X", "D7", "PT1M", 10.0)
+    assert quote.source == "yahoo"
+    assert quote.adjustment == "yahoo_native"
+    assert quote.rate == 1.085
+    assert quote.timestamp == 1797022800000
