@@ -72,15 +72,24 @@ def test_malformed_fast_info_is_not_an_invalid_symbol(monkeypatch):
 
 
 def test_crypto_watchlist_uses_injected_session(monkeypatch):
-    seen = []
     from openmarkets.repositories.crypto import YFinanceCryptoRepository
 
     session = Mock()
+    response = Mock()
+    response.json.return_value = [
+        {"id": "bitcoin", "current_price": 50000},
+        {"id": "ethereum", "current_price": 3000},
+    ]
+    session.get.return_value = response
+
     repository = YFinanceCryptoRepository(session=session)
     service = CryptoService(repository=repository, session=session)
-    monkeypatch.setattr(repository, "get_crypto_info", lambda symbol: seen.append(repository.session))
-    service.get_top_cryptocurrencies(2)
-    assert seen == [session, session]
+    result = service.get_top_cryptocurrencies(2)
+
+    session.get.assert_called_once()
+    assert session.get.call_args.args[0] == "https://api.coingecko.com/api/v3/coins/markets"
+    assert len(result) == 2
+    assert [item.last_price for item in result] == [50000, 3000]
 
 
 def test_price_acquisition_preserves_numerical_cleaning_policy(monkeypatch):

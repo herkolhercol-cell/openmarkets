@@ -143,35 +143,31 @@ class TestYFinanceCryptoRepository:
         assert isinstance(info, CryptoFastInfo)
 
     def test_get_top_cryptocurrencies(self, monkeypatch):
-        """Test fetching top cryptocurrencies."""
+        """Test fetching top cryptocurrencies from CoinGecko."""
 
-        class T:
-            def __init__(self, ticker, session=None):
-                self.fast_info = {
-                    "currency": "USD",
-                    "dayHigh": 2.0,
-                    "dayLow": 1.0,
-                    "exchange": "X",
-                    "fiftyDayAverage": 1.5,
-                    "lastPrice": 2.0,
-                    "lastVolume": 100,
-                    "open": 1.8,
-                    "previousClose": 1.9,
-                    "quoteType": "CRYPTOCURRENCY",
-                    "regularMarketPreviousClose": 1.9,
-                    "tenDayAverageVolume": 50,
-                    "threeMonthAverageVolume": 60,
-                    "timezone": "UTC",
-                    "twoHundredDayAverage": 1.0,
-                    "yearChange": 0.1,
-                    "yearHigh": 3.0,
-                    "yearLow": 0.5,
-                }
+        class Response:
+            def raise_for_status(self):
+                pass
 
-        monkeypatch.setattr("yfinance.Ticker", T)
+            def json(self):
+                return [
+                    {"id": "bitcoin", "current_price": 50000, "high_24h": 51000, "low_24h": 49000},
+                    {"id": "ethereum", "current_price": 3000, "high_24h": 3100, "low_24h": 2900},
+                    {"id": "tether", "current_price": 1, "high_24h": 1.01, "low_24h": 0.99},
+                ]
+
+        def fake_get(url, **kwargs):
+            assert url == "https://api.coingecko.com/api/v3/coins/markets"
+            assert kwargs["params"]["vs_currency"] == "usd"
+            return Response()
+
+        monkeypatch.setattr(self.repo.session, "get", fake_get)
         result = self.repo.get_top_cryptocurrencies(count=3)
+
         assert len(result) == 3
         assert all(isinstance(info, CryptoFastInfo) for info in result)
+        assert [info.last_price for info in result] == [50000, 3000, 1]
+        assert all(info.exchange == "CoinGecko" for info in result)
 
     def test_fetch_crypto_sentiment_insufficient_history(self, monkeypatch):
         """Test sentiment fetch when history has less than 2 data points."""

@@ -12,7 +12,7 @@ from curl_cffi.requests import Session
 
 from openmarkets.core.constants import DEFAULT_SENTIMENT_TICKERS, TOP_CRYPTO_TICKERS
 from openmarkets.core.exceptions import DataUnavailableError
-from openmarkets.core.provider import ProviderAdapter, decode_model, yahoo_operation
+from openmarkets.core.provider import ProviderAdapter, decode_model, provider_operation, yahoo_operation
 from openmarkets.core.types import Interval, Period
 from openmarkets.repositories.history import YahooHistoryRepository, yahoo_history_records
 from openmarkets.schemas.crypto import CryptoFastInfo, CryptoHistory, CryptoSentiment, CryptoSentimentEntry
@@ -60,20 +60,72 @@ class YFinanceCryptoRepository(ProviderAdapter):
         )
         return [decode_model(CryptoHistory, row, "crypto CryptoHistory") for row in yahoo_history_records(frame)]
 
-    @yahoo_operation
+    @provider_operation
     def get_top_cryptocurrencies(self, count: int = 10) -> list[CryptoFastInfo]:
-        """Retrieve quotes for a configured major-cryptocurrency watchlist.
-
-        Args:
-            count: Number of cryptocurrencies to retrieve (max 20).
-
-        Returns:
-            List of configured major cryptocurrencies.
-        """
+        """Retrieve major cryptocurrency quotes from CoinGecko."""
         if not 1 <= count <= 20:
             raise ValueError("count must be between 1 and 20")
-        selected_cryptos = TOP_CRYPTO_TICKERS[:count]
-        return [self.get_crypto_info(crypto) for crypto in selected_cryptos]
+
+        coingecko_ids = {
+            "BTC-USD": "bitcoin",
+            "ETH-USD": "ethereum",
+            "USDT-USD": "tether",
+            "XRP-USD": "ripple",
+            "BNB-USD": "binancecoin",
+            "SOL-USD": "solana",
+            "USDC-USD": "usd-coin",
+            "TRX-USD": "tron",
+            "STETH-USD": "staked-ether",
+            "WTRX-USD": "wrapped-tron",
+            "DOGE-USD": "dogecoin",
+            "ADA-USD": "cardano",
+            "BCH-USD": "bitcoin-cash",
+            "ZEC-USD": "zcash",
+            "LINK-USD": "chainlink",
+            "XLM-USD": "stellar",
+        }
+
+        selected = [
+            (ticker, coingecko_ids[ticker])
+            for ticker in TOP_CRYPTO_TICKERS[:count]
+            if ticker in coingecko_ids
+        ]
+        if not selected:
+            raise DataUnavailableError("No supported cryptocurrencies in the watchlist")
+
+        response = self.session.get(
+            "https://api.coingecko.com/api/v3/coins/markets",
+            params={
+                "vs_currency": "usd",
+                "ids": ",".join(coin_id for _, coin_id in selected),
+                "price_change_percentage": "24h",
+            },
+            timeout=15,
+        )
+        response.raise_for_status()
+        market_data = response.json()
+
+        by_id = {item["id"]: item for item in market_data}
+        results = []
+        for ticker, coin_id in selected:
+            item = by_id.get(coin_id)
+            if item is None or item.get("current_price") is None:
+                continue
+            results.append(
+                CryptoFastInfo(
+                    currency="USD",
+                    day_high=item.get("high_24h"),
+                    day_low=item.get("low_24h"),
+                    exchange="CoinGecko",
+                    last_price=item["current_price"],
+                    quote_type="CRYPTOCURRENCY",
+                    timezone="UTC",
+                )
+            )
+
+        if not results:
+            raise DataUnavailableError("CoinGecko returned no usable cryptocurrency quotes")
+        return results
 
     @yahoo_operation
     def get_crypto_fear_greed_proxy(self, tickers: list[str] | None = None) -> CryptoSentiment:
