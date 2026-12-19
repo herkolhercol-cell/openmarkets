@@ -2,9 +2,12 @@
 
 import hmac
 import logging
+import socket
 import time
 from pathlib import Path
 from typing import Any
+
+from curl_cffi import requests as curl_requests
 
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, Response
@@ -182,10 +185,74 @@ def mobile_routes(server: Any) -> list[Route]:
                 "elapsed_seconds": round(time.monotonic() - started, 2),
             }, status_code=502)
 
+
+    async def diagnose_tsetmc_network(request: Request) -> Response:
+        """Check DNS and HTTPS reachability of TSETMC option endpoints."""
+        secret = getattr(server, "_auth_secret", "")
+        supplied = request.headers.get("Authorization", "")
+        token = supplied.removeprefix("Bearer ").strip() if supplied.startswith("Bearer ") else ""
+        if not isinstance(secret, str) or not secret.strip():
+            return JSONResponse({"error": "Not configured"}, status_code=503)
+        if not token or not hmac.compare_digest(token, secret):
+            return JSONResponse({"error": "Unauthorized"}, status_code=401)
+
+        host = "cdn.tsetmc.com"
+        started = time.monotonic()
+        result = {"host": host, "dns": {}, "endpoints": []}
+
+        try:
+            addresses = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+            result["dns"] = {
+                "status": "ok",
+                "addresses": sorted({item[4][0] for item in addresses}),
+            }
+        except Exception as exc:
+            result["dns"] = {
+                "status": "error",
+                "error_type": type(exc).__name__,
+                "message": str(exc)[:300],
+            }
+
+        for flow in (1, 2):
+            url = f"https://{host}/api/Instrument/GetInstrumentOptionMarketWatch/{flow}"
+            check_started = time.monotonic()
+            try:
+                response = curl_requests.get(
+                    url,
+                    headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"},
+                    timeout=7.0,
+                )
+                response.raise_for_status()
+                payload = response.json()
+                rows = payload.get("instrumentOptMarketWatch", [])
+                result["endpoints"].append({
+                    "flow": flow,
+                    "status": "ok",
+                    "http_status": response.status_code,
+                    "rows": len(rows) if isinstance(rows, list) else None,
+                    "elapsed_seconds": round(time.monotonic() - check_started, 2),
+                })
+            except Exception as exc:
+                result["endpoints"].append({
+                    "flow": flow,
+                    "status": "error",
+                    "error_type": type(exc).__name__,
+                    "message": str(exc)[:300],
+                    "elapsed_seconds": round(time.monotonic() - check_started, 2),
+                })
+
+        result["elapsed_seconds"] = round(time.monotonic() - started, 2)
+        result["status"] = (
+            "ok" if any(item["status"] == "ok" for item in result["endpoints"])
+            else "error"
+        )
+        return JSONResponse(result, status_code=200 if result["status"] == "ok" else 502)
+
     return [
         Route("/api/mobile/diagnostics/tsetmc", diagnose_iran_tool, methods=["GET"], name="diagnose_iran_market",),
         Route("/api/mobile/diagnostics/iran-market", diagnose_iran_tool, methods=["GET"], name="diagnose_iran_market_alias",),
         Route("/api/mobile/diagnostics/iran-options", diagnose_iran_tool, methods=["GET"], name="diagnose_iran_options",),
+        Route("/api/mobile/diagnostics/tsetmc-network", diagnose_tsetmc_network, methods=["GET"], name="diagnose_tsetmc_network",),
         Route("/app", app_page, methods=["GET"]),
         Route("/api/mobile/verify", verify, methods=["POST"]),
         Route("/api/mobile/tool/{name:str}", call_tool, methods=["POST"]),
