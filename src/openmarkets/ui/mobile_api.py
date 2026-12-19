@@ -135,7 +135,7 @@ def mobile_routes(server: Any) -> list[Route]:
                 status_code=400,
             )
 
-    async def diagnose_iran_market(request: Request) -> Response:
+    async def diagnose_iran_tool(request: Request) -> Response:
         secret = getattr(server, "_auth_secret", "")
         supplied = request.headers.get("Authorization", "")
         token = supplied.removeprefix("Bearer ").strip() if supplied.startswith("Bearer ") else ""
@@ -144,26 +144,30 @@ def mobile_routes(server: Any) -> list[Route]:
         if not token or not hmac.compare_digest(token, secret):
             return JSONResponse({"error": "Unauthorized"}, status_code=401)
 
+        tool_name = "get_iran_option_market" if request.url.path.endswith("/iran-options") else "get_iran_market_snapshot"
         started = time.monotonic()
         try:
-            result = await server.call_tool("get_iran_market_snapshot", {})
+            result = await server.call_tool(tool_name, {})
             return JSONResponse({
                 "status": "ok",
+                "tool": tool_name,
                 "elapsed_seconds": round(time.monotonic() - started, 2),
                 "result": result.model_dump(mode="json", by_alias=True),
             })
         except Exception as exc:
-            logger.exception("Iran market connectivity diagnostic failed")
+            logger.exception("Iran tool connectivity diagnostic failed: %s", tool_name)
             return JSONResponse({
                 "status": "error",
+                "tool": tool_name,
                 "error_type": type(exc).__name__,
                 "message": str(exc)[:500],
                 "elapsed_seconds": round(time.monotonic() - started, 2),
             }, status_code=502)
 
     return [
-        Route("/api/mobile/diagnostics/tsetmc", diagnose_iran_market, methods=["GET"]),
-        Route("/api/mobile/diagnostics/iran-market", diagnose_iran_market, methods=["GET"]),
+        Route("/api/mobile/diagnostics/tsetmc", diagnose_iran_tool, methods=["GET"], name="diagnose_iran_market",),
+        Route("/api/mobile/diagnostics/iran-market", diagnose_iran_tool, methods=["GET"], name="diagnose_iran_market_alias",),
+        Route("/api/mobile/diagnostics/iran-options", diagnose_iran_tool, methods=["GET"], name="diagnose_iran_options",),
         Route("/app", app_page, methods=["GET"]),
         Route("/api/mobile/verify", verify, methods=["POST"]),
         Route("/api/mobile/tool/{name:str}", call_tool, methods=["POST"]),
