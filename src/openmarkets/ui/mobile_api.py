@@ -155,12 +155,30 @@ def mobile_routes(server: Any) -> list[Route]:
                 "result": result.model_dump(mode="json", by_alias=True),
             })
         except Exception as exc:
-            logger.exception("Iran tool connectivity diagnostic failed: %s", tool_name)
+            chain = []
+            cause = exc
+            seen = set()
+
+            while cause is not None and id(cause) not in seen:
+                seen.add(id(cause))
+                chain.append({
+                    "type": type(cause).__name__,
+                    "message": str(cause)[:500],
+                })
+                cause = cause.__cause__ or cause.__context__
+
+            root = chain[-1] if chain else {"type": type(exc).__name__}
+            logger.error(
+                "Iran tool diagnostic failed: tool=%s error_chain=%s",
+                tool_name,
+                chain,
+                exc_info=(type(exc), exc, exc.__traceback__),
+            )
             return JSONResponse({
                 "status": "error",
                 "tool": tool_name,
                 "error_type": type(exc).__name__,
-                "message": str(exc)[:500],
+                "root_error_type": root["type"],
                 "elapsed_seconds": round(time.monotonic() - started, 2),
             }, status_code=502)
 
