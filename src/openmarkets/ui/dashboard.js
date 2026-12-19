@@ -34,7 +34,11 @@ function showTable(id, headers, rows, emptyMessage) {
   el(id).replaceChildren(table(headers, rows));
 }
 function formatNumber(value) {
-  return Number(value || 0).toLocaleString("fa-IR", {maximumFractionDigits:4});
+  if (value === null || value === undefined || value === "") return "—";
+  const number = Number(value);
+  return Number.isFinite(number)
+    ? number.toLocaleString("fa-IR", {maximumFractionDigits:4})
+    : "—";
 }
 
 async function load() {
@@ -43,8 +47,8 @@ async function load() {
     await app.connect();
     status.textContent = "متصل به MCP";
 
-    const extraNames = ["get_energy_prices", "get_metals_prices", "get_major_currencies", "get_top_cryptocurrencies", "get_option_chain"];
-    const extraArgs = [{}, {}, {}, {count:10}, {ticker:"AAPL"}];
+    const extraNames = ["get_energy_prices", "get_metals_prices", "get_major_currencies", "get_top_cryptocurrencies", "get_iran_option_market"];
+    const extraArgs = [{}, {}, {}, {count:10}, {}];
     const extraResults = await Promise.allSettled(extraNames.map((name,i) => app.callServerTool({name, arguments:extraArgs[i]})));
     const extra = extraResults.map(r => r.status === "fulfilled" ? unwrap(payload(r.value)) : null);
     const rows = (x, fields) => Array.isArray(x) ? x.map(v => fields.map(k => v?.[k])) : [];
@@ -53,9 +57,52 @@ async function load() {
     renderExtra("commodities", ["کالا","نماد","قیمت","واحد"], commodityRows, "دادهٔ کالا در دسترس نیست.");
     renderExtra("forex", ["جفت‌ارز","نام","نرخ","تاریخ"], rows(extra[2], ["pair","name","rate","date"]), "دادهٔ ارز در دسترس نیست.");
     renderExtra("crypto", ["نماد","آخرین قیمت","ارز","تغییر روزانه"], rows(extra[3], ["symbol","last_price","currency","regular_market_change_percent"]), "دادهٔ رمزارز در دسترس نیست.");
-    const chain = extra[4] || {};
-    const optionRows = [...(chain.calls || []).map(x => ["CALL",x.strike,x.last_price,x.bid,x.ask,x.volume]), ...(chain.puts || []).map(x => ["PUT",x.strike,x.last_price,x.bid,x.ask,x.volume])];
-    renderExtra("options", ["نوع","قیمت اعمال","آخرین قیمت","خرید","فروش","حجم"], optionRows, "زنجیرهٔ اختیار معامله در دسترس نیست.");
+    const iranOptions = extra[4] || {};
+    const contracts = iranOptions.contracts || [];
+    const underlyingFilter = el("option-underlying");
+    const expirationFilter = el("option-expiration");
+    const sideFilter = el("option-side");
+
+    const fillFilter = (select, values, placeholder) => {
+      select.replaceChildren(new Option(placeholder, ""));
+      values.forEach(value => select.add(new Option(value, value)));
+    };
+    fillFilter(underlyingFilter,
+      [...new Set(contracts.map(x => x.underlying_symbol).filter(Boolean))].sort(),
+      "همه نمادها");
+    fillFilter(expirationFilter,
+      [...new Set(contracts.map(x => x.expiration).filter(Boolean))].sort(),
+      "همه سررسیدها");
+
+    const renderIranOptions = () => {
+      const filtered = contracts.filter(x =>
+        (!underlyingFilter.value || x.underlying_symbol === underlyingFilter.value) &&
+        (!expirationFilter.value || x.expiration === expirationFilter.value) &&
+        (!sideFilter.value || x.side === sideFilter.value)
+      );
+      const optionRows = filtered.map(x => [
+        x.side === "CALL" ? "خرید (Call)" : "فروش (Put)",
+        x.underlying_symbol, x.symbol, formatNumber(x.strike),
+        x.expiration, formatNumber(x.last_price), formatNumber(x.bid),
+        formatNumber(x.ask), formatNumber(x.volume),
+        formatNumber(x.open_interest_reported)
+      ]);
+      renderExtra("options",
+        ["نوع","دارایی پایه","نماد قرارداد","قیمت اعمال","سررسید","آخرین","خرید","فروش","حجم","موقعیت باز گزارش‌شده"],
+        optionRows, "قراردادی با این فیلترها پیدا نشد.");
+      if (filtered.length) {
+        const summary = document.createElement("p");
+        summary.className = "sub";
+        summary.textContent =
+          `نمایش ${formatNumber(filtered.length)} از ${formatNumber(contracts.length)} قرارداد | خرید: ${formatNumber(filtered.filter(x => x.side === "CALL").length)} | فروش: ${formatNumber(filtered.filter(x => x.side === "PUT").length)}`;
+        el("options").prepend(summary);
+      }
+    };
+
+    [underlyingFilter, expirationFilter, sideFilter].forEach(select =>
+      select.addEventListener("change", renderIranOptions)
+    );
+    renderIranOptions();
 
     const names = [
       "get_global_indices",

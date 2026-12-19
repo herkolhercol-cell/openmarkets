@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from openmarkets.services.funds import FundsService
     from openmarkets.services.holdings import HoldingsService
     from openmarkets.services.iran_market import IranMarketService
+    from openmarkets.services.iran_options import IranOptionsService
     from openmarkets.services.macroeconomics import MacroeconomicsService
     from openmarkets.services.markets import MarketsService
     from openmarkets.services.options import OptionsService
@@ -36,6 +37,7 @@ __all__ = [
     "FundsService",
     "HoldingsService",
     "IranMarketService",
+    "IranOptionsService",
     "MacroeconomicsService",
     "MarketsService",
     "OptionsService",

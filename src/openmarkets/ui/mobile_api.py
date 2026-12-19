@@ -21,6 +21,7 @@ MOBILE_TOOLS = frozenset({
     "get_global_indices",
     "get_market_status",
     "get_iran_market_snapshot",
+    "get_iran_option_market",
     "get_signal_journal",
     "get_signal_performance",
 })

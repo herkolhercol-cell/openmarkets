@@ -31,6 +31,7 @@ MODULES: Mapping[str, ModuleSpec] = MappingProxyType(
         "funds": ModuleSpec("FundsService", "yahoo"),
         "holdings": ModuleSpec("HoldingsService", "yahoo"),
         "iran_market": ModuleSpec("IranMarketService", "tsetmc"),
+        "iran_options": ModuleSpec("IranOptionsService", "tsetmc"),
         "macroeconomics": ModuleSpec("MacroeconomicsService", "fred"),
         "markets": ModuleSpec("MarketsService", "yahoo"),
         "options": ModuleSpec("OptionsService", "yahoo"),

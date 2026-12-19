@@ -153,6 +153,7 @@
     "get_fertilizer_price_index"
   ],
   "tsetmc": [
-    "get_iran_market_snapshot"
+    "get_iran_market_snapshot",
+    "get_iran_option_market"
   ]
 }

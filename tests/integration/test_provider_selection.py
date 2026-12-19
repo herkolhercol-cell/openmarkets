@@ -36,11 +36,11 @@ async def test_provider_tool_surfaces_match_capabilities_and_form_the_complete_u
         assert actual == expected
         seen.update(actual)
         counts.append(len(actual))
-    assert counts == [99, 25, 9, 9, 1, 1]
+    assert counts == [99, 25, 9, 9, 1, 2]
     server = create_mcp(Settings(profile="full"))
     async with Client(server) as client:
         assert {tool.name for tool in (await client.list_tools()).tools} == seen
-    assert len(seen) == 129
+    assert len(seen) == 130
 
 
 @pytest.mark.asyncio

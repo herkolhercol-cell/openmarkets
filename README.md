@@ -131,9 +131,9 @@ modules. See [installation](docs/installation.md) for the selection rules.
 
 ---
 
-## 🛠️ Complete Directory of 129 MCP Tools
+## 🛠️ Complete Directory of 130 MCP Tools
 
-Open Markets publishes **129 strictly-typed, Pydantic-validated tools** across **19 domain services**:
+Open Markets publishes **130 strictly-typed, Pydantic-validated tools** across **20 domain services**:
 
 
 
@@ -308,13 +308,16 @@ Open Markets publishes **129 strictly-typed, Pydantic-validated tools** across *
 ### 19. Tehran Stock Exchange (`IranMarketService` — 1 tool)
 - `get_iran_market_snapshot()`: Latest official Tehran Stock Exchange total index snapshot from TSETMC, including index value, percentage change, date and time.
 
-### 20. Signal Journal & Performance (HTTP Full Profile — 4 tools)
+### 20. Iranian Listed Options (`IranOptionsService` — 1 tool)
+- `get_iran_option_market(underlying, expiration)`: Discover listed Iranian CALL and PUT contracts across both TSETMC market-watch flows, with prices, bid/ask, volume and reported open-interest data; filter by underlying and expiration.
+
+### 21. Signal Journal & Performance (HTTP Full Profile — 4 tools)
 - `record_signal(signal)`: Store an immutable original trading signal.
 - `record_signal_event(signal_id, event)`: Append execution decisions, fills, target hits, stop hits and exits.
 - `get_signal_journal(limit)`: Retrieve recorded signals and their event history.
 - `get_signal_performance()`: Aggregate analyst/provider scorecards and trade outcome metrics.
 
-### 21. MCP Apps Dashboard (HTTP Full Profile — 1 tool)
+### 22. MCP Apps Dashboard (HTTP Full Profile — 1 tool)
 - `openmarkets_dashboard()`: Open the interactive OpenMarkets dashboard with global indices, US market status, Tehran Stock Exchange snapshot, signal journal and performance views.
 
 ---

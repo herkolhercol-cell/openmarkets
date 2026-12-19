@@ -50,7 +50,25 @@ button:hover{background:#294568}.positive{color:var(--green)}.negative{color:var
 <section class="panel"><h2>کالا و انرژی</h2><div id="commodities" class="empty">در حال بارگذاری...</div></section>
 <section class="panel"><h2>ارزهای اصلی</h2><div id="forex" class="empty">در حال بارگذاری...</div></section>
 <section class="panel"><h2>رمزارزها</h2><div id="crypto" class="empty">در حال بارگذاری...</div></section>
-<section class="panel"><h2>اختیار معامله AAPL</h2><div id="options" class="empty">در حال بارگذاری...</div></section>
+<section class="panel">
+<h2>اختیار معاملهٔ بازار ایران</h2>
+<div class="actions" style="margin-bottom:14px">
+  <label>دارایی پایه
+    <select id="option-underlying"><option value="">همه نمادها</option></select>
+  </label>
+  <label>سررسید
+    <select id="option-expiration"><option value="">همه سررسیدها</option></select>
+  </label>
+  <label>نوع قرارداد
+    <select id="option-side">
+      <option value="">همه</option>
+      <option value="CALL">خرید (Call)</option>
+      <option value="PUT">فروش (Put)</option>
+    </select>
+  </label>
+</div>
+<div id="options" class="empty">در حال بارگذاری...</div>
+</section>
 </main>
 </body>
 </html>
