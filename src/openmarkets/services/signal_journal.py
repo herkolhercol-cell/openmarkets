@@ -102,3 +102,14 @@ class SignalJournalService(ToolRegistrationMixin):
         for signal in signals:
             signal["events"] = self.repository.list_events(signal["signal_id"])
         return {"signals": signals, "count": len(signals)}
+
+
+    @tool
+    def export_signal_journal(self) -> dict[str, object]:
+        """Export the complete signal journal in a versioned JSON-compatible format."""
+        return self.repository.export_data()
+
+    @tool(read_only=False, idempotent=True)
+    def import_signal_journal(self, backup: dict[str, object]) -> dict[str, int]:
+        """Atomically merge a previously exported signal journal backup."""
+        return self.repository.import_data(backup)

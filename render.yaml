@@ -6,7 +6,7 @@ services:
     dockerfilePath: ./Containerfile
     dockerContext: .
     healthCheckPath: /health
-    autoDeploy: true
+    autoDeploy: false
     envVars:
       - key: OPENMARKETS_TRANSPORT
         value: http
