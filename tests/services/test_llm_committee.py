@@ -1,6 +1,7 @@
 import json
 from io import BytesIO
 from types import SimpleNamespace
+from urllib.error import HTTPError
 
 from openmarkets.services import llm_committee
 
@@ -41,3 +42,44 @@ def test_malformed_provider_response_fails_closed(monkeypatch):
     monkeypatch.setattr(llm_committee, "urlopen", lambda *a, **k: BytesIO(b"not-json"))
     runtime = SimpleNamespace(llm_base_url="http://localhost:11434/v1", llm_model="test", llm_api_key="", llm_timeout=2)
     assert llm_committee.analyze_specialist(runtime, {"evidence": []}, {}) is None
+
+
+
+def test_timeout_is_logged_without_exposing_exception_message(monkeypatch, caplog):
+    def fail(*args, **kwargs):
+        raise TimeoutError("do-not-log-this-secret")
+
+    monkeypatch.setattr(llm_committee, "urlopen", fail)
+    runtime = SimpleNamespace(
+        llm_base_url="http://localhost:11434/v1",
+        llm_model="test",
+        llm_api_key="",
+        llm_timeout=2,
+    )
+
+    assert llm_committee.analyze_specialist(runtime, {"evidence": []}, {}) is None
+    assert "TimeoutError" in caplog.text
+    assert "do-not-log-this-secret" not in caplog.text
+
+
+def test_http_error_is_logged_without_exposing_response_details(monkeypatch, caplog):
+    def fail(*args, **kwargs):
+        raise HTTPError(
+            "https://example.test",
+            503,
+            "do-not-log-this-response",
+            None,
+            None,
+        )
+
+    monkeypatch.setattr(llm_committee, "urlopen", fail)
+    runtime = SimpleNamespace(
+        llm_base_url="http://localhost:11434/v1",
+        llm_model="test",
+        llm_api_key="",
+        llm_timeout=2,
+    )
+
+    assert llm_committee.analyze_specialist(runtime, {"evidence": []}, {}) is None
+    assert "HTTPError" in caplog.text
+    assert "do-not-log-this-response" not in caplog.text

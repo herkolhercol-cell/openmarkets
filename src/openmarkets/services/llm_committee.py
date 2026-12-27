@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import json
+import logging
 from typing import Any
 from urllib.request import Request, urlopen
+
+logger = logging.getLogger(__name__)
 
 
 def analyze_specialist(runtime: Any, report: dict[str, Any], market_data: dict[str, Any], challenges: list[dict[str, Any]] | None = None) -> dict[str, Any] | None:
@@ -61,5 +64,6 @@ def analyze_specialist(runtime: Any, report: dict[str, Any], market_data: dict[s
             direction = "WAIT"
             confidence = min(confidence, 0.2)
         return {"direction": direction, "confidence": confidence, "reason": str(result.get("reason", "LLM specialist assessment"))[:1000], "evidence": selected}
-    except Exception:
+    except Exception as exc:
+        logger.warning("LLM specialist assessment failed (%s)", type(exc).__name__)
         return None
