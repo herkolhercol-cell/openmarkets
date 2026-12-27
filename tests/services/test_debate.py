@@ -1,5 +1,6 @@
-import pytest
 from datetime import datetime, timezone
+
+import pytest
 
 from openmarkets.services.debate import DebateService
 
@@ -282,3 +283,69 @@ def test_market_committee_vetoes_non_finite_risk_reward(monkeypatch):
     monkeypatch.setattr(DebateService, "adjudicate_market_debate", fake_adjudicate)
     DebateService().run_market_committee("AAA")
     assert captured["risk"]["veto"] is True
+
+
+def test_adjudicated_buy_is_recorded_in_signal_journal(tmp_path):
+    from openmarkets.services.signal_journal import SignalJournalService
+
+    journal = SignalJournalService(tmp_path / "signals.db")
+    service = DebateService(journal_service=journal)
+    decision = {
+        "symbol": "BTC-USD",
+        "decision": "BUY",
+        "confidence": 0.85,
+        "risk_veto": False,
+        "vetoed_by": [],
+        "committee_type": "rule_based_specialists",
+        "analyst_count": 2,
+        "analysts": [
+            {"analyst": "trend", "role": "trend", "direction": "BUY", "confidence": 0.9,
+             "weight": 0.7, "evidence_score": 0.8,
+             "plan": {"entry": 100, "stop_loss": 95, "target1": 110, "target2": 115}}
+        ],
+        "evidence_groups": [{"group": "btc:ohlc", "direction": "BUY"}],
+        "debate_record": {"status": "completed"},
+        "trade_plan": {"entry": 100, "stop_loss": 95, "target1": 110, "target2": 115},
+    }
+    market_scan = {
+        "source": "yahoo",
+        "date": datetime.now(timezone.utc).isoformat(),
+    }
+
+    recorded = service._journal_approved_decision(decision, market_scan)
+    journal_data = journal.get_signal_journal()
+
+    assert recorded["status"] == "recorded"
+    assert journal_data["count"] == 1
+    signal = journal_data["signals"][0]
+    assert signal["symbol"] == "BTC-USD"
+    assert signal["direction"] == "BUY"
+    assert signal["analyst"] == "trend"
+    assert signal["metadata"]["primary_analyst_role"] == "trend"
+    assert signal["metadata"]["approval_status"] == "adjudicated"
+    assert signal["metadata"]["origin"] == "run_market_committee"
+    assert signal["metadata"]["market_data_source"] == "yahoo"
+
+
+def test_wait_or_vetoed_decision_is_not_recorded(tmp_path):
+    from openmarkets.services.signal_journal import SignalJournalService
+
+    journal = SignalJournalService(tmp_path / "signals.db")
+    service = DebateService(journal_service=journal)
+    base_decision = {
+        "symbol": "BTC-USD",
+        "confidence": 0.0,
+        "risk_veto": False,
+        "trade_plan": {"entry": 100, "stop_loss": 95, "target1": 110, "target2": 115},
+    }
+
+    wait_result = service._journal_approved_decision(
+        {**base_decision, "decision": "WAIT"}, {"source": "yahoo"}
+    )
+    veto_result = service._journal_approved_decision(
+        {**base_decision, "decision": "BUY", "risk_veto": True}, {"source": "yahoo"}
+    )
+
+    assert wait_result is None
+    assert veto_result is None
+    assert journal.get_signal_journal()["count"] == 0

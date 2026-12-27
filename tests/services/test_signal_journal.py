@@ -232,3 +232,29 @@ def test_import_rolls_back_new_signal_on_event_id_conflict(tmp_path):
     assert len(exported["events"]) == 1
     assert exported["events"][0]["event_id"] == "shared-event-id"
     assert exported["events"][0]["decision"] == "not_executed"
+
+
+def test_performance_excludes_synthetic_test_signals(tmp_path):
+    service = SignalJournalService(tmp_path / "signals.db")
+    test_signal = SignalSnapshot(
+        symbol="TEST-USD", direction="BUY", entry=100,
+        stop_loss=95, take_profit_1=110, analyst="Synthetic QA",
+        provider="synthetic-test",
+        metadata={"test": True, "purpose": "journal_validation"},
+    )
+    real_signal = SignalSnapshot(
+        symbol="BTC-USD", direction="BUY", entry=100,
+        stop_loss=95, take_profit_1=110, analyst="Real Analyst",
+        provider="market-feed",
+        metadata={"origin": "run_market_committee"},
+    )
+    service.record_signal(test_signal)
+    service.record_signal(real_signal)
+
+    result = service.get_signal_performance()
+
+    assert result["count"] == 2
+    assert {row["name"] for row in result["scorecards"]} == {
+        "Real Analyst", "market-feed"
+    }
+    assert all(row["issued_count"] == 1 for row in result["scorecards"])

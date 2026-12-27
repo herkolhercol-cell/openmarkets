@@ -29,6 +29,9 @@ class SignalJournalService(ToolRegistrationMixin):
         groups: dict[str, dict[str, object]] = {}
 
         for signal in self.repository.list_signals(500):
+            metadata = signal.get("metadata")
+            if isinstance(metadata, dict) and metadata.get("test") is True:
+                continue
             events = self.repository.list_events(signal["signal_id"])
             decision = next(
                 (e.get("decision") for e in reversed(events)

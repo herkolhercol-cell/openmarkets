@@ -219,6 +219,7 @@ def _register_all_services(
     modules: str = "",
     providers: str = "all",
     runtime: ProviderRuntime | None = None,
+    signal_journal_service: Any | None = None,
 ) -> dict[str, tuple[str, ...]]:
     """Load selected modules and publish only tools belonging to selected providers.
 
@@ -235,7 +236,13 @@ def _register_all_services(
         source_choices: dict[str, tuple[str, ...]] = {}
         published_sources: dict[str, tuple[str, ...]] = {}
         for selection in selections:
-            service = load_service(selection.name)(runtime=runtime)
+            if selection.name == "debate" and signal_journal_service is not None:
+                service = load_service(selection.name)(
+                    runtime=runtime,
+                    journal_service=signal_journal_service,
+                )
+            else:
+                service = load_service(selection.name)(runtime=runtime)
             declared = frozenset(service.tool_names())
             unknown = (selection.tools or frozenset()) - declared
             unknown_overrides = {
@@ -348,17 +355,21 @@ def create_mcp(config: Settings | None = None) -> CORSMCPServer:
     configuration = config if config is not None else get_settings()
     server = _create_server(configuration)
     try:
+        signal_journal_service = None
+        if configuration.transport == "http" and configuration.profile == "full" and not configuration.modules and configuration.providers == "all":
+            from openmarkets.services.signal_journal import SignalJournalService
+
+            signal_journal_service = SignalJournalService(configuration.signal_db_path)
         published_sources = _register_all_services(
             server,
             profile=configuration.profile,
             modules=configuration.modules,
             providers=configuration.providers,
             runtime=server.provider_runtime,
+            signal_journal_service=signal_journal_service,
         )
-        if configuration.transport == "http" and configuration.profile == "full" and not configuration.modules and configuration.providers == "all":
-            from openmarkets.services.signal_journal import SignalJournalService
-
-            SignalJournalService(configuration.signal_db_path).register_tool_methods(server)
+        if signal_journal_service is not None:
+            signal_journal_service.register_tool_methods(server)
         register_research_context(server, published_sources)
     except BaseException:
         server.close()

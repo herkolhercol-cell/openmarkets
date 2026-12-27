@@ -6,14 +6,96 @@ from datetime import datetime, timezone
 from typing import Any
 
 from openmarkets.core.types import Period
+from openmarkets.schemas.signal_journal import SignalSnapshot
 from openmarkets.services.adapter import ServiceAdapter
 from openmarkets.services.llm_committee import analyze_specialist
+from openmarkets.services.signal_journal import SignalJournalService
 from openmarkets.services.technical_analysis import TechnicalAnalysisService
 from openmarkets.services.utils import tool
 
 
 class DebateService(ServiceAdapter):
     """Evaluate specialist reports without reducing the decision to vote counts."""
+
+    def __init__(
+        self,
+        *,
+        runtime: Any | None = None,
+        session: Any | None = None,
+        journal_service: SignalJournalService | None = None,
+    ):
+        super().__init__(runtime=runtime, session=session)
+        self._journal_service = journal_service
+
+    def _journal_approved_decision(
+        self,
+        result: dict[str, Any],
+        market_scan: dict[str, Any],
+    ) -> dict[str, Any] | None:
+        """Persist only adjudicated directional decisions with a valid trade plan."""
+        if self._journal_service is None:
+            return None
+        direction = result.get("decision")
+        if direction not in ("BUY", "SELL") or result.get("risk_veto"):
+            return None
+        plan = result.get("trade_plan")
+        if not isinstance(plan, dict):
+            return None
+        try:
+            contributors = [
+                report for report in result.get("analysts", [])
+                if report.get("direction") == direction and report.get("plan") == plan
+            ]
+            primary_analyst = max(
+                contributors,
+                key=lambda report: float(report.get("weight") or 0.0),
+                default={},
+            )
+            signal = SignalSnapshot(
+                symbol=str(result["symbol"]),
+                direction=direction,
+                entry=plan["entry"],
+                stop_loss=plan["stop_loss"],
+                take_profit_1=plan["target1"],
+                take_profit_2=plan.get("target2"),
+                analyst=str(primary_analyst.get("analyst") or "OpenMarkets Committee"),
+                provider=str(market_scan.get("source") or "unknown"),
+                confidence=result.get("confidence"),
+                issued_at=market_scan.get("date") or datetime.now(timezone.utc),
+                metadata={
+                    "schema_version": 1,
+                    "origin": "run_market_committee",
+                    "approval_status": "adjudicated",
+                    "judge": "adjudicate_market_debate",
+                    "risk_veto": bool(result.get("risk_veto")),
+                    "vetoed_by": result.get("vetoed_by", []),
+                    "committee_type": result.get("committee_type", "unknown"),
+                    "analyst_count": result.get("analyst_count", 0),
+                    "primary_analyst_role": primary_analyst.get("role"),
+                    "analysts": [
+                        {
+                            "analyst": report.get("analyst"),
+                            "role": report.get("role"),
+                            "direction": report.get("direction"),
+                            "confidence": report.get("confidence"),
+                            "weight": report.get("weight"),
+                            "evidence_score": report.get("evidence_score"),
+                            "llm_assisted": report.get("llm_assisted", False),
+                        }
+                        for report in result.get("analysts", [])
+                    ],
+                    "evidence_groups": result.get("evidence_groups", []),
+                    "debate_record": result.get("debate_record", {}),
+                    "market_data_timestamp": market_scan.get("date"),
+                    "market_data_source": market_scan.get("source"),
+                    "trade_plan": plan,
+                    "llm_assessments": result.get("llm_assessments", 0),
+                    "llm_failures": result.get("llm_failures", 0),
+                },
+            )
+            return self._journal_service.record_signal(signal)
+        except Exception as exception:
+            return {"status": "error", "reason": str(exception)}
 
     @property
     def repository(self) -> None:
@@ -105,6 +187,9 @@ class DebateService(ServiceAdapter):
             result["committee_type"] = "llm_assisted_specialists" if llm_analysts else "rule_based_specialists"
             result["llm_assessments"] = llm_analysts
             result["llm_failures"] = symbol_llm_failures
+            journal_result = self._journal_approved_decision(result, item)
+            if journal_result is not None:
+                result["journal"] = journal_result
             decisions.append(result)
         return {"decisions": decisions, "scanned": len(decisions), "committee_type": "llm_assisted_specialists" if any(x.get("committee_type") == "llm_assisted_specialists" for x in decisions) else "rule_based_specialists", "llm_assessments": llm_assessments, "llm_attempts": llm_attempts, "llm_failures": llm_failures, "note": "LLM specialist assessments are evidence-constrained; deterministic adjudication and risk veto remain authoritative. Track records are not yet calibrated."}
 
