@@ -15,17 +15,36 @@ class FakeHistoryReader:
         self.range_factor = range_factor
 
     def get_history(self, ticker, period, interval, *, source=None, extended_hours=False, adjusted=False):
-        points = [
-            PriceBar(
-                date=datetime.now(timezone.utc) - timedelta(days=len(self.closes) - 1 - i + self.age_days),
-                open=value,
-                high=value * (1 + self.range_factor),
-                low=value * (1 - self.range_factor),
-                close=value,
-                volume=1000,
-            )
-            for i, value in enumerate(self.closes)
-        ]
+        if interval == "1h":
+            direction = 1 if self.closes[-1] >= self.closes[0] else -1
+            now = datetime.now(timezone.utc)
+            current_bucket = int(now.timestamp() // 14400) * 14400
+            last_bar = datetime.fromtimestamp(current_bucket - 3600, timezone.utc)
+            first_value = self.closes[-1] - direction * 239 * 0.5
+            points = [
+                PriceBar(
+                    date=last_bar - timedelta(hours=239 - i),
+                    open=value,
+                    high=value * (1 + self.range_factor),
+                    low=value * (1 - self.range_factor),
+                    close=value,
+                    volume=1000,
+                )
+                for i in range(240)
+                for value in [first_value + direction * i * 0.5]
+            ]
+        else:
+            points = [
+                PriceBar(
+                    date=datetime.now(timezone.utc) - timedelta(days=len(self.closes) - 1 - i + self.age_days),
+                    open=value,
+                    high=value * (1 + self.range_factor),
+                    low=value * (1 - self.range_factor),
+                    close=value,
+                    volume=1000,
+                )
+                for i, value in enumerate(self.closes)
+            ]
         return PriceHistory(
             symbol=ticker,
             source="yahoo",

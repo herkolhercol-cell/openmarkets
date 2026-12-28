@@ -8,7 +8,12 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from openmarkets.schemas.common import observation_datetime
 
 PriceSource = Literal["yahoo", "wsj"]
-PriceAdjustment = Literal["yahoo_split_adjusted", "yahoo_split_dividend_adjusted", "wsj_native"]
+PriceAdjustment = Literal[
+    "yahoo_split_adjusted",
+    "yahoo_split_dividend_adjusted",
+    "yahoo_native",
+    "wsj_native",
+]
 
 
 class PriceBar(BaseModel):

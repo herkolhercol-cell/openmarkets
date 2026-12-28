@@ -6,9 +6,9 @@ the MCP tools layer and repository layer.
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
 import math
-from typing import Annotated
+from datetime import datetime, timedelta, timezone
+from typing import Annotated, Literal
 
 from curl_cffi.requests import Session
 from pydantic import Field
@@ -19,6 +19,7 @@ from openmarkets.core.provider import validate_provider_resources
 from openmarkets.core.runtime import ProviderRuntime
 from openmarkets.core.types import AnnualizationFactor, Interval, Period, Ticker
 from openmarkets.repositories.indicators import TechnicalIndicatorRepository
+from openmarkets.repositories.market_history import MarketHistoryReader
 from openmarkets.schemas.history import PriceSource
 from openmarkets.schemas.technical_analysis import (
     BollingerSeries,
@@ -72,15 +73,21 @@ class TechnicalAnalysisService(ServiceAdapter):
         tickers: list[Ticker],
         period: Period = "6mo",
         *,
+        market: Literal["equities", "crypto", "forex", "commodities"] = "equities",
         source: PriceSource | None = None,
         adjusted: bool = False,
     ) -> dict[str, object]:
-        """Scan symbols using EMA20/50, RSI14 and MACD; return BUY/SELL/HOLD with reasons."""
+        """Scan a supported market using technical indicators and risk checks."""
         selected_source = self.resolve_source("scan_market_signals", source)
+        history_reader = (
+            self.repository.history_reader
+            if market == "equities"
+            else MarketHistoryReader(market, session=self.session, runtime=self._runtime)
+        )
         results = []
         for ticker in dict.fromkeys(tickers):
             try:
-                history = self.repository.history_reader.get_history(
+                history = history_reader.get_history(
                     ticker, period, "1d", source=selected_source, adjusted=adjusted
                 )
                 closes = [bar.close for bar in history.data_points]
@@ -102,7 +109,13 @@ class TechnicalAnalysisService(ServiceAdapter):
                 ema50 = indicators.ema(closes, 50)[index]
                 rsi14 = indicators.rsi(closes, 14)[index]
                 macd_value = indicators.macd(closes, 12, 26, 9)[index]
-                if any(value is None for value in (price, ema20, ema50, rsi14, macd_value)):
+                if (
+                    price is None
+                    or ema20 is None
+                    or ema50 is None
+                    or rsi14 is None
+                    or macd_value is None
+                ):
                     raise ValueError("Insufficient continuous observations for indicator warm-up")
 
                 macd_line, macd_signal, macd_histogram = macd_value
@@ -142,29 +155,49 @@ class TechnicalAnalysisService(ServiceAdapter):
                 elif volume_ratio is not None:
                     reasons.append("حجم معاملات " + str(round(volume_ratio, 2)) + " برابر میانگین است: تأیید حجمی ندارد")
                 four_hour_trend = "unavailable"
-                four_hour_candles = []
+                four_hour_candles: list[dict[str, float]] = []
                 try:
-                    hourly = self.repository.history_reader.get_history(ticker, period, "1h", source=selected_source, adjusted=adjusted)
+                    hourly = history_reader.get_history(ticker, period, "1h", source=selected_source, adjusted=adjusted)
                     buckets = {}
                     for bar in hourly.data_points:
-                        if all(value is not None for value in (bar.open, bar.high, bar.low, bar.close)):
-                            key = int(bar.date.timestamp() // 14400)
-                            buckets.setdefault(key, []).append(bar)
+                        if (
+                            bar.open is None
+                            or bar.high is None
+                            or bar.low is None
+                            or bar.close is None
+                        ):
+                            continue
+                        key = int(bar.date.timestamp() // 14400)
+                        buckets.setdefault(key, []).append(bar)
                     for bucket, bars in buckets.items():
                         if (bucket + 1) * 14400 > now.timestamp():
                             continue
                         bars.sort(key=lambda item: item.date)
                         if len(bars) == 4 and all((bars[j].date - bars[j-1].date).total_seconds() == 3600 for j in range(1, 4)):
-                            four_hour_candles.append({"open": bars[0].open, "high": max(b.high for b in bars), "low": min(b.low for b in bars), "close": bars[-1].close, "volume": sum(b.volume or 0 for b in bars)})
+                            four_hour_candles.append({
+                                "open": float(bars[0].open),
+                                "high": max(float(b.high) for b in bars if b.high is not None),
+                                "low": min(float(b.low) for b in bars if b.low is not None),
+                                "close": float(bars[-1].close),
+                                "volume": float(sum(b.volume or 0 for b in bars)),
+                            })
                     four_closes = [bar["close"] for bar in four_hour_candles]
                     if len(four_closes) >= 60:
                         four_ema20 = indicators.ema(four_closes, 20)[-1]
                         four_ema50 = indicators.ema(four_closes, 50)[-1]
-                        if four_closes[-1] > four_ema20 > four_ema50:
+                        if (
+                            four_ema20 is not None
+                            and four_ema50 is not None
+                            and four_closes[-1] > four_ema20 > four_ema50
+                        ):
                             four_hour_trend = "bullish"
                             score += 2
                             reasons.append("روند چهار‌ساعته صعودی است: تأیید خرید")
-                        elif four_closes[-1] < four_ema20 < four_ema50:
+                        elif (
+                            four_ema20 is not None
+                            and four_ema50 is not None
+                            and four_closes[-1] < four_ema20 < four_ema50
+                        ):
                             four_hour_trend = "bearish"
                             score -= 2
                             reasons.append("روند چهار‌ساعته نزولی است: تأیید فروش")
@@ -179,9 +212,26 @@ class TechnicalAnalysisService(ServiceAdapter):
                 market_analysis = analyze_market_structure(daily_ohlc)
                 four_hour_market_analysis = analyze_market_structure(four_hour_candles)
                 signal = "BUY" if score >= 3 else "SELL" if score <= -3 else "HOLD"
+                if signal == "BUY" and four_hour_trend != "bullish":
+                    signal = "HOLD"
+                    reasons.append("سیگنال خرید بدون تأیید صعودی چهار‌ساعته قابل معامله نیست")
+                elif signal == "SELL" and four_hour_trend != "bearish":
+                    signal = "HOLD"
+                    reasons.append("سیگنال فروش بدون تأیید نزولی چهار‌ساعته قابل معامله نیست")
 
-                true_ranges = [max(b.high-b.low, abs(b.high-closes[j-1]), abs(b.low-closes[j-1])) for j,b in enumerate(history.data_points[:index+1]) if j>0 and b.high is not None and b.low is not None and closes[j-1] is not None]
-                atr14 = sum(true_ranges[-14:])/14 if len(true_ranges)>=14 else None
+                true_ranges: list[float] = []
+                for j, bar in enumerate(history.data_points[:index + 1]):
+                    if j == 0:
+                        continue
+                    previous_close = closes[j - 1]
+                    if bar.high is None or bar.low is None or previous_close is None:
+                        continue
+                    true_ranges.append(max(
+                        bar.high - bar.low,
+                        abs(bar.high - previous_close),
+                        abs(bar.low - previous_close),
+                    ))
+                atr14 = sum(true_ranges[-14:]) / 14 if len(true_ranges) >= 14 else None
                 if atr14 is not None and (not math.isfinite(atr14) or atr14 <= 0):
                     atr14 = None
                 entry = price
@@ -193,14 +243,30 @@ class TechnicalAnalysisService(ServiceAdapter):
                 elif atr14 is not None and signal == "SELL":
                     stop_loss, target1, target2, risk_reward = entry+1.5*atr14, entry-3*atr14, entry-4.5*atr14, 2.0
                 if signal in ("BUY", "SELL"):
-                    plan_values = (entry, stop_loss, target1, target2)
-                    valid_values = all(math.isfinite(value) and value > 0 for value in plan_values)
-                    valid_geometry = (stop_loss < entry < target1 <= target2) if signal == "BUY" else (stop_loss > entry > target1 >= target2)
+                    if (
+                        stop_loss is None
+                        or target1 is None
+                        or target2 is None
+                    ):
+                        valid_values = False
+                        valid_geometry = False
+                    else:
+                        plan_values = (entry, stop_loss, target1, target2)
+                        valid_values = all(
+                            math.isfinite(value) and value > 0
+                            for value in plan_values
+                        )
+                        valid_geometry = (
+                            stop_loss < entry < target1 <= target2
+                            if signal == "BUY"
+                            else stop_loss > entry > target1 >= target2
+                        )
                     if not valid_values or not valid_geometry:
                         signal = "HOLD"
                         stop_loss = target1 = target2 = risk_reward = None
                 results.append({
                     "ticker": ticker,
+                    "market": market,
                     "signal": signal,
                     "score": score,
                     "price": price,
@@ -230,7 +296,7 @@ class TechnicalAnalysisService(ServiceAdapter):
         return {
             "signals": results,
             "scanned": len(results),
-            "method": "EMA20/EMA50 + RSI14 + MACD + volume + 4h trend confirmation",
+            "method": "EMA20/EMA50 + RSI14 + MACD + volume + mandatory 4h trend confirmation",
             "disclaimer": "Signals are technical snapshots, not guaranteed returns or personalized financial advice.",
         }
 
