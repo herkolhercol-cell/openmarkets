@@ -31,6 +31,26 @@ class PriceBar(BaseModel):
     def actual_observation_date(cls, value: object) -> datetime:
         return observation_datetime(value)
 
+    @model_validator(mode="after")
+    def coherent_ohlc(self) -> "PriceBar":
+        if (
+            self.high is not None
+            and self.low is not None
+            and self.high < self.low
+        ):
+            raise ValueError("Price high cannot be lower than price low")
+
+        for field_name in ("open", "close"):
+            value = getattr(self, field_name)
+            if value is None:
+                continue
+            if self.high is not None and value > self.high:
+                raise ValueError(f"Price {field_name} cannot exceed price high")
+            if self.low is not None and value < self.low:
+                raise ValueError(f"Price {field_name} cannot be below price low")
+
+        return self
+
 
 class PriceSeriesMetadata(BaseModel):
     symbol: str

@@ -52,12 +52,50 @@ def fetch_yahoo_chart(session, ticker: str, timeframe: str, step: str, timeout: 
     quote = quotes[0]
     fields = ("open", "high", "low", "close", "volume")
     bars = []
-    for index, timestamp in enumerate(timestamps):
+
+    # Validate the full timestamp sequence before processing candle values.
+    validated_timestamps = []
+    previous_timestamp = None
+    now = datetime.now(timezone.utc)
+
+    for timestamp in timestamps:
+        invalid_timestamp = (
+            isinstance(timestamp, bool)
+            or not isinstance(timestamp, (int, float))
+            or (isinstance(timestamp, float) and not math.isfinite(timestamp))
+            or (isinstance(timestamp, float) and not timestamp.is_integer())
+        )
+        if invalid_timestamp:
+            raise ProviderContractError(
+                f"Yahoo response for {ticker} contains an invalid timestamp"
+            )
+
+        seconds = int(timestamp)
+        try:
+            dt = datetime.fromtimestamp(seconds, tz=timezone.utc)
+        except (OverflowError, OSError, ValueError) as exc:
+            raise ProviderContractError(
+                f"Yahoo response for {ticker} contains an invalid timestamp"
+            ) from exc
+
+        if previous_timestamp is not None and seconds <= previous_timestamp:
+            raise ProviderContractError(
+                f"Yahoo timestamps for {ticker} must be unique, increasing"
+            )
+        if dt > now:
+            raise ProviderContractError(
+                f"Yahoo response for {ticker} contains a future timestamp"
+            )
+
+        validated_timestamps.append((seconds, dt))
+        previous_timestamp = seconds
+
+    for index, (seconds, dt) in enumerate(validated_timestamps):
         row = {}
         for field in fields:
             values = quote.get(field) or []
             value = values[index] if index < len(values) else None
-            if value is None:
+            if value is None or isinstance(value, bool):
                 row[field] = None
                 continue
             try:
@@ -70,8 +108,30 @@ def fetch_yahoo_chart(session, ticker: str, timeframe: str, step: str, timeout: 
         if row["close"] is None:
             continue
 
-        dt = datetime.fromtimestamp(int(timestamp), tz=timezone.utc)
-        row["timestamp"] = int(timestamp) * 1000
+        if row["volume"] is not None and row["volume"] < 0:
+            continue
+
+        high = row["high"]
+        low = row["low"]
+        if high is not None and low is not None and high < low:
+            continue
+
+        invalid_range = False
+        for field in ("open", "close"):
+            value = row[field]
+            if value is None:
+                continue
+            if high is not None and value > high:
+                invalid_range = True
+                break
+            if low is not None and value < low:
+                invalid_range = True
+                break
+
+        if invalid_range:
+            continue
+
+        row["timestamp"] = seconds * 1000
         row["date"] = dt.strftime("%Y-%m-%dT%H:%M:%SZ")
         if row["volume"] is not None:
             row["volume"] = int(row["volume"])

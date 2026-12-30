@@ -156,8 +156,8 @@ class TestYFinanceTechnicalAnalysisRepository:
         df = dated_history(
             {
                 "Close": [100.0] * 100,
-                "High": list(range(90, 190)),
-                "Low": list(range(50, 150)),
+                "High": [110.0] * 100,
+                "Low": [90.0] * 100,
             }
         )
         mock_ticker.return_value.history.return_value = df

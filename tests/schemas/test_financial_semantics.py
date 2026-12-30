@@ -64,3 +64,42 @@ def test_direct_model_validation_and_explicit_unix_time_contracts_remain_distinc
         PriceBar(date="123456")
     assert optional_datetime(1704067200) == datetime(2024, 1, 1, tzinfo=timezone.utc)
     assert optional_datetime("1704067200") == datetime(2024, 1, 1, tzinfo=timezone.utc)
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"open": 100, "high": 90, "low": 95, "close": 95},
+        {"open": 111, "high": 110, "low": 90, "close": 100},
+        {"open": 100, "high": 110, "low": 90, "close": 89},
+        {"open": 89, "high": 110, "low": 90, "close": 100},
+    ],
+)
+def test_price_bar_rejects_incoherent_ohlc(values):
+    with pytest.raises(ValidationError):
+        PriceBar(date="2026-12-29T12:00:00Z", **values)
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"open": 100, "high": 110, "low": 90, "close": 105},
+        {"open": None, "high": 110, "low": 90, "close": 105},
+        {"open": 100, "high": 110, "low": None, "close": 105},
+        {"open": 100, "high": None, "low": 90, "close": 95},
+        {"open": None, "high": None, "low": None, "close": 0},
+    ],
+)
+def test_price_bar_accepts_coherent_or_partial_ohlc(values):
+    result = PriceBar(date="2026-12-29T12:00:00Z", **values)
+    assert result.date is not None
+
+def test_price_bar_accepts_equal_high_low_and_negative_prices():
+    result = PriceBar(
+        date="2026-12-29T12:00:00Z",
+        open=-10,
+        high=-10,
+        low=-10,
+        close=-10,
+    )
+    assert result.high == result.low == -10

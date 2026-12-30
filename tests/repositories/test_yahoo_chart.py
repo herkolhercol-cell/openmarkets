@@ -100,3 +100,100 @@ def test_fetch_yahoo_chart_rejects_all_invalid_candles():
     })
     with pytest.raises(DataUnavailableError, match="no valid candles"):
         fetch_yahoo_chart(session, "AAPL", "D7", "P1D", 5.0)
+
+
+@pytest.mark.parametrize(
+    "timestamps",
+    [
+        [1797000000, 1797000000],
+        [1797000300, 1797000000],
+        [float("nan")],
+        [True],
+        ["1797000000"],
+    ],
+)
+def test_fetch_yahoo_chart_rejects_invalid_timestamp_sequences(timestamps):
+    session, _ = make_session({
+        "chart": {
+            "result": [{
+                "timestamp": timestamps,
+                "indicators": {"quote": [{"close": [100] * len(timestamps)}]},
+            }]
+        }
+    })
+    with pytest.raises(ProviderContractError):
+        fetch_yahoo_chart(session, "AAPL", "D7", "P1D", 5.0)
+
+
+def test_fetch_yahoo_chart_rejects_future_timestamp():
+    import time
+
+    session, _ = make_session({
+        "chart": {
+            "result": [{
+                "timestamp": [int(time.time()) + 3600],
+                "indicators": {"quote": [{"close": [100]}]},
+            }]
+        }
+    })
+    with pytest.raises(ProviderContractError, match="future timestamp"):
+        fetch_yahoo_chart(session, "AAPL", "D7", "P1D", 5.0)
+
+
+def test_fetch_yahoo_chart_skips_incoherent_ohlc_and_negative_volume():
+    session, _ = make_session({
+        "chart": {
+            "result": [{
+                "timestamp": [1797000000, 1797000300, 1797000600],
+                "indicators": {
+                    "quote": [{
+                        "open": [100, 100, 100],
+                        "high": [110, 90, 110],
+                        "low": [90, 95, 90],
+                        "close": [105, 100, 105],
+                        "volume": [10, 10, -1],
+                    }]
+                },
+            }]
+        }
+    })
+    bars = fetch_yahoo_chart(session, "AAPL", "D7", "PT5M", 5.0)
+    assert len(bars) == 1
+    assert bars[0]["close"] == 105.0
+
+
+def test_fetch_yahoo_chart_accepts_coherent_negative_prices():
+    session, _ = make_session({
+        "chart": {
+            "result": [{
+                "timestamp": [1797000000],
+                "indicators": {
+                    "quote": [{
+                        "open": [-10],
+                        "high": [-5],
+                        "low": [-12],
+                        "close": [-7],
+                        "volume": [10],
+                    }]
+                },
+            }]
+        }
+    })
+    bars = fetch_yahoo_chart(session, "AAPL", "D7", "P1D", 5.0)
+    assert bars[0]["close"] == -7.0
+
+
+def test_fetch_yahoo_chart_rejects_out_of_range_timestamp():
+    session, _ = make_session({
+        "chart": {
+            "result": [{
+                "timestamp": [10**30],
+                "indicators": {
+                    "quote": [{"close": [100]}],
+                },
+            }]
+        }
+    })
+
+    with pytest.raises(ProviderContractError, match="invalid timestamp"):
+        fetch_yahoo_chart(session, "AAPL", "D7", "P1D", 5.0)

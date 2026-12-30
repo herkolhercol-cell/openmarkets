@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Literal
 
 from openmarkets.core.types import Period
 from openmarkets.schemas.signal_journal import SignalSnapshot
@@ -65,6 +65,7 @@ class DebateService(ServiceAdapter):
                 metadata={
                     "schema_version": 1,
                     "origin": "run_market_committee",
+                    "market": market_scan.get("market", "equities"),
                     "approval_status": "adjudicated",
                     "judge": "adjudicate_market_debate",
                     "risk_veto": bool(result.get("risk_veto")),
@@ -103,8 +104,16 @@ class DebateService(ServiceAdapter):
         return None
 
     @tool
-    def run_market_committee(self, tickers: list[str], period: Period = "6mo", position_contexts: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
-        scan = TechnicalAnalysisService(runtime=self._runtime, session=self._session).scan_market_signals(tickers, period)
+    def run_market_committee(
+        self,
+        tickers: list[str],
+        period: Period = "6mo",
+        position_contexts: dict[str, dict[str, Any]] | None = None,
+        market: Literal["equities", "crypto", "forex", "commodities"] = "equities",
+    ) -> dict[str, Any]:
+        scan = TechnicalAnalysisService(runtime=self._runtime, session=self._session).scan_market_signals(
+            tickers, period, market=market
+        )
         decisions = []
         llm_assessments = 0
         llm_attempts = 0
@@ -183,15 +192,17 @@ class DebateService(ServiceAdapter):
                         symbol_llm_failures += 1
             position_context = (position_contexts or {}).get(symbol)
             result = self.adjudicate_market_debate(symbol, reports, position_context=position_context)
-            result["market_scan"] = item
+            market_scan = {**item, "market": market}
+            result["market"] = market
+            result["market_scan"] = market_scan
             result["committee_type"] = "llm_assisted_specialists" if llm_analysts else "rule_based_specialists"
             result["llm_assessments"] = llm_analysts
             result["llm_failures"] = symbol_llm_failures
-            journal_result = self._journal_approved_decision(result, item)
+            journal_result = self._journal_approved_decision(result, market_scan)
             if journal_result is not None:
                 result["journal"] = journal_result
             decisions.append(result)
-        return {"decisions": decisions, "scanned": len(decisions), "committee_type": "llm_assisted_specialists" if any(x.get("committee_type") == "llm_assisted_specialists" for x in decisions) else "rule_based_specialists", "llm_assessments": llm_assessments, "llm_attempts": llm_attempts, "llm_failures": llm_failures, "note": "LLM specialist assessments are evidence-constrained; deterministic adjudication and risk veto remain authoritative. Track records are not yet calibrated."}
+        return {"market": market, "decisions": decisions, "scanned": len(decisions), "committee_type": "llm_assisted_specialists" if any(x.get("committee_type") == "llm_assisted_specialists" for x in decisions) else "rule_based_specialists", "llm_assessments": llm_assessments, "llm_attempts": llm_attempts, "llm_failures": llm_failures, "note": "LLM specialist assessments are evidence-constrained; deterministic adjudication and risk veto remain authoritative. Track records are not yet calibrated."}
 
     @tool
     def adjudicate_market_debate(

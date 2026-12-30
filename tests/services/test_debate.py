@@ -198,10 +198,12 @@ def test_run_market_committee_passes_matching_position_context(monkeypatch):
         def __init__(self, *args, **kwargs):
             pass
 
-        def scan_market_signals(self, tickers, period):
+        def scan_market_signals(self, tickers, period, *, market="equities"):
+            captured_market.append(market)
             return {"signals": [{"ticker": "AAA", "price": 100.0, "ema20": 99.0, "ema50": 98.0, "rsi14": 50.0, "macd_histogram": 0.0, "four_hour_trend": "neutral", "score": 0, "signal": "WAIT", "date": datetime.now(timezone.utc).isoformat(), "source": "test", "market_analysis": {}}]}
 
     captured = []
+    captured_market = []
 
     def fake_adjudicate(self, symbol, reports, position="flat", position_context=None):
         captured.append((symbol, position_context))
@@ -209,8 +211,11 @@ def test_run_market_committee_passes_matching_position_context(monkeypatch):
 
     monkeypatch.setattr("openmarkets.services.debate.TechnicalAnalysisService", FakeScanner)
     monkeypatch.setattr(DebateService, "adjudicate_market_debate", fake_adjudicate)
-    result = DebateService().run_market_committee("AAA", [], {"AAA": context})
+    result = DebateService().run_market_committee(
+        "AAA", [], {"AAA": context}, market="crypto"
+    )
     assert captured == [("AAA", context)]
+    assert captured_market == ["crypto"]
     assert result["decisions"][0]["symbol"] == "AAA"
 
 
@@ -274,7 +279,7 @@ def test_market_committee_vetoes_non_finite_risk_reward(monkeypatch):
     item = {"ticker": "AAA", "price": 100.0, "ema20": 99.0, "ema50": 98.0, "rsi14": 60.0, "macd_histogram": 1.0, "four_hour_trend": "bullish", "score": 4, "signal": "BUY", "date": datetime.now(timezone.utc).isoformat(), "source": "test", "market_analysis": {}, "entry": 100.0, "stop_loss": 95.0, "target1": 110.0, "target2": 115.0, "risk_reward": float("nan")}
     class FakeScanner:
         def __init__(self, *args, **kwargs): pass
-        def scan_market_signals(self, tickers, period): return {"signals": [item]}
+        def scan_market_signals(self, tickers, period, *, market="equities"): return {"signals": [item]}
     captured = {}
     def fake_adjudicate(self, symbol, reports, position="flat", position_context=None):
         captured["risk"] = next(report for report in reports if report.get("role") == "risk_manager")
@@ -310,6 +315,7 @@ def test_adjudicated_buy_is_recorded_in_signal_journal(tmp_path):
     market_scan = {
         "source": "yahoo",
         "date": datetime.now(timezone.utc).isoformat(),
+        "market": "crypto",
     }
 
     recorded = service._journal_approved_decision(decision, market_scan)
@@ -325,6 +331,64 @@ def test_adjudicated_buy_is_recorded_in_signal_journal(tmp_path):
     assert signal["metadata"]["approval_status"] == "adjudicated"
     assert signal["metadata"]["origin"] == "run_market_committee"
     assert signal["metadata"]["market_data_source"] == "yahoo"
+    assert signal["metadata"]["market"] == "crypto"
+
+
+
+def test_market_committee_records_selected_market_in_journal(monkeypatch, tmp_path):
+    from openmarkets.services.signal_journal import SignalJournalService
+
+    journal = SignalJournalService(tmp_path / "signals.db")
+    item = {
+        "ticker": "BTC-USD", "price": 100.0, "ema20": 99.0, "ema50": 98.0,
+        "rsi14": 60.0, "macd_histogram": 1.0, "four_hour_trend": "bullish",
+        "score": 4, "signal": "BUY",
+        "date": datetime.now(timezone.utc).isoformat(), "source": "yahoo",
+        "market_analysis": {}, "entry": 100.0, "stop_loss": 95.0,
+        "target1": 110.0, "target2": 115.0, "risk_reward": 2.0,
+    }
+    plan = {
+        "entry": 100.0, "stop_loss": 95.0,
+        "target1": 110.0, "target2": 115.0,
+    }
+
+    class FakeScanner:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def scan_market_signals(self, tickers, period, *, market="equities"):
+            assert market == "crypto"
+            return {"signals": [item]}
+
+    def fake_adjudicate(self, symbol, reports, position="flat", position_context=None):
+        return {
+            "symbol": symbol, "decision": "BUY", "confidence": 0.85,
+            "risk_veto": False, "vetoed_by": [],
+            "committee_type": "rule_based_specialists", "analyst_count": 1,
+            "analysts": [{
+                "analyst": "trend", "role": "trend", "direction": "BUY",
+                "confidence": 0.9, "weight": 0.7, "evidence_score": 0.8,
+                "plan": plan,
+            }],
+            "evidence_groups": [], "debate_record": {"status": "completed"},
+            "trade_plan": plan,
+        }
+
+    monkeypatch.setattr(
+        "openmarkets.services.debate.TechnicalAnalysisService", FakeScanner
+    )
+    monkeypatch.setattr(DebateService, "adjudicate_market_debate", fake_adjudicate)
+
+    result = DebateService(journal_service=journal).run_market_committee(
+        ["BTC-USD"], market="crypto"
+    )
+
+    journal_data = journal.get_signal_journal()
+    assert result["market"] == "crypto"
+    assert result["decisions"][0]["market"] == "crypto"
+    assert result["decisions"][0]["journal"]["status"] == "recorded"
+    assert journal_data["count"] == 1
+    assert journal_data["signals"][0]["metadata"]["market"] == "crypto"
 
 
 def test_wait_or_vetoed_decision_is_not_recorded(tmp_path):
