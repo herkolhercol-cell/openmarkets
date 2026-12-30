@@ -89,3 +89,58 @@ def test_forex_service_routes_yahoo_history_to_yahoo_repository():
         wsj_repo.get_forex_history.assert_not_called()
     finally:
         runtime.close()
+
+
+def test_forex_service_caches_repeated_quote_requests():
+    mock_repo = Mock()
+    mock_quote = ForexQuote(
+        pair="EURUSD",
+        name="EUR/USD",
+        rate=1.182,
+        date="2026-08-08",
+        timestamp=1616457600000,
+        base_currency="EUR",
+        quote_currency="USD",
+    )
+    mock_repo.get_forex_quote.return_value = mock_quote
+
+    svc = ForexService(repository=mock_repo)
+
+    first_result = svc.get_forex_quote("EURUSD")
+    second_result = svc.get_forex_quote("EURUSD")
+
+    assert first_result == mock_quote
+    assert second_result == mock_quote
+    mock_repo.get_forex_quote.assert_called_once_with(pair="EURUSD")
+
+
+def test_forex_service_cache_separates_different_quote_pairs():
+    mock_repo = Mock()
+    eur_quote = ForexQuote(
+        pair="EURUSD",
+        name="EUR/USD",
+        rate=1.182,
+        date="2026-08-08",
+        timestamp=1616457600000,
+        base_currency="EUR",
+        quote_currency="USD",
+    )
+    gbp_quote = ForexQuote(
+        pair="GBPUSD",
+        name="GBP/USD",
+        rate=1.35,
+        date="2026-08-08",
+        timestamp=1616457600000,
+        base_currency="GBP",
+        quote_currency="USD",
+    )
+    mock_repo.get_forex_quote.side_effect = [eur_quote, gbp_quote]
+
+    svc = ForexService(repository=mock_repo)
+
+    eur_result = svc.get_forex_quote("EURUSD")
+    gbp_result = svc.get_forex_quote("GBPUSD")
+
+    assert eur_result == eur_quote
+    assert gbp_result == gbp_quote
+    assert mock_repo.get_forex_quote.call_count == 2
