@@ -1,8 +1,12 @@
 from unittest.mock import Mock
 
 import pytest
+from curl_cffi.requests.exceptions import Timeout
 
-from openmarkets.core.exceptions import ProviderContractError
+from openmarkets.core.exceptions import (
+    ProviderContractError,
+    ProviderUnavailableError,
+)
 from openmarkets.repositories.iran_options import (
     IranOptionsRepository,
     _decode_flow,
@@ -67,8 +71,12 @@ def test_decode_keeps_available_side_when_other_side_is_missing():
 
 @pytest.mark.parametrize(
     "payload",
-    [None, {}, {"instrumentOptMarketWatch": None},
-     {"instrumentOptMarketWatch": [{}]}],
+    [
+        None,
+        {},
+        {"instrumentOptMarketWatch": None},
+        {"instrumentOptMarketWatch": [{}]},
+    ],
 )
 def test_invalid_payload_or_row_raises(payload):
     with pytest.raises(ProviderContractError):
@@ -112,3 +120,31 @@ def test_repository_reads_both_flows_and_filters():
     assert all(item.underlying_symbol == "خودرو" for item in result.contracts)
     assert all(item.expiration == "14051229" for item in result.contracts)
     assert session.get.call_count == 2
+
+
+@pytest.mark.parametrize("timeout_flow", [1, 2])
+def test_repository_timeout_fails_without_partial_snapshot(timeout_flow):
+    session = Mock()
+    success_response = Mock(
+        json=Mock(return_value={
+            "instrumentOptMarketWatch": [option_row()]
+        })
+    )
+
+    if timeout_flow == 1:
+        session.get.side_effect = [
+            Timeout("Connection timed out"),
+        ]
+    else:
+        session.get.side_effect = [
+            success_response,
+            Timeout("Connection timed out"),
+        ]
+
+    with pytest.raises(
+        ProviderUnavailableError,
+        match="upstream request failed",
+    ):
+        IranOptionsRepository(session=session).get_option_market()
+
+    assert session.get.call_count == timeout_flow
