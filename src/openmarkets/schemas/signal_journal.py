@@ -7,7 +7,6 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-
 PositivePrice = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 PositiveQuantity = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 
@@ -67,11 +66,11 @@ class SignalSnapshot(BaseModel):
         targets = [target for target in targets if target is not None]
         if self.direction == SignalDirection.BUY:
             valid = self.stop_loss < self.entry and all(
-                left < right for left, right in zip([self.entry, *targets], targets)
+                left < right for left, right in zip([self.entry, *targets], targets, strict=False)
             )
         else:
             valid = self.stop_loss > self.entry and all(
-                left > right for left, right in zip([self.entry, *targets], targets)
+                left > right for left, right in zip([self.entry, *targets], targets, strict=False)
             )
         if not valid:
             raise ValueError("Signal prices must follow the direction's entry/stop/target geometry")

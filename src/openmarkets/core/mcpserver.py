@@ -220,6 +220,7 @@ def _register_all_services(
     providers: str = "all",
     runtime: ProviderRuntime | None = None,
     signal_journal_service: Any | None = None,
+    iran_options_provider: str = "tsetmc",
 ) -> dict[str, tuple[str, ...]]:
     """Load selected modules and publish only tools belonging to selected providers.
 
@@ -236,7 +237,12 @@ def _register_all_services(
         source_choices: dict[str, tuple[str, ...]] = {}
         published_sources: dict[str, tuple[str, ...]] = {}
         for selection in selections:
-            if selection.name == "debate" and signal_journal_service is not None:
+            if selection.name == "iran_options":
+                service = load_service(selection.name)(
+                    runtime=runtime,
+                    provider=iran_options_provider,
+                )
+            elif selection.name == "debate" and signal_journal_service is not None:
                 service = load_service(selection.name)(
                     runtime=runtime,
                     journal_service=signal_journal_service,
@@ -367,6 +373,7 @@ def create_mcp(config: Settings | None = None) -> CORSMCPServer:
             providers=configuration.providers,
             runtime=server.provider_runtime,
             signal_journal_service=signal_journal_service,
+            iran_options_provider=configuration.iran_options_provider,
         )
         if signal_journal_service is not None:
             signal_journal_service.register_tool_methods(server)

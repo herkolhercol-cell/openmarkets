@@ -103,8 +103,8 @@ def tool(method: ToolDecorator | None = None, *, read_only: bool = True, idempot
     """
     def mark(candidate: ToolDecorator) -> ToolDecorator:
         setattr(candidate, _TOOL_MARKER, True)
-        setattr(candidate, "_openmarkets_read_only", read_only)
-        setattr(candidate, "_openmarkets_idempotent", idempotent)
+        candidate._openmarkets_read_only = read_only
+        candidate._openmarkets_idempotent = idempotent
         return candidate
 
     return mark(method) if method is not None else mark

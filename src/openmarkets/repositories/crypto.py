@@ -107,7 +107,7 @@ class YFinanceCryptoRepository(ProviderAdapter):
 
         by_id = {item["id"]: item for item in market_data}
         results = []
-        for ticker, coin_id in selected:
+        for _ticker, coin_id in selected:
             item = by_id.get(coin_id)
             if item is None or item.get("current_price") is None:
                 continue
@@ -274,7 +274,7 @@ class YFinanceCryptoRepository(ProviderAdapter):
 
         Args:
             average_change: Average weekly percentage change, or None when
-                no usable data was available.
+            no usable data was available.
 
         Returns:
             Sentiment label string.
@@ -299,7 +299,7 @@ class YFinanceCryptoRepository(ProviderAdapter):
         """Build the final sentiment response dictionary.
 
         Args:
-            sentiment_label: Determined sentiment label.
+            sentiment_label: Sentiment label.
             average_change: Average weekly percentage change, or None when
                 no usable data was available.
             sentiment_data: List of sentiment data dictionaries.

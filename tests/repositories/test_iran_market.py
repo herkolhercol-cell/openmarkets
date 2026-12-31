@@ -1,7 +1,10 @@
 import math
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
+import openmarkets.repositories.iran_market as iran_market
 from openmarkets.core.exceptions import DataUnavailableError, ProviderContractError
 from openmarkets.repositories.iran_market import _decode_snapshot
 
@@ -71,17 +74,9 @@ def test_invalid_response_shape_raises(payload):
 def test_malformed_final_observation_raises(overrides):
     with pytest.raises(ProviderContractError):
         _decode_snapshot({"indexB1": [observation(**overrides)]})
-# BrsApi integration tests
 
 
 # BrsApi integration tests
-from types import SimpleNamespace
-from unittest.mock import Mock
-
-import pytest
-
-import openmarkets.repositories.iran_market as iran_market
-from openmarkets.core.exceptions import ProviderContractError
 
 
 def test_jalali_date_conversion():
@@ -184,4 +179,3 @@ def test_repository_falls_back_to_tsetmc_without_brsapi_key(monkeypatch):
         settings.tsetmc_index_url,
         timeout=15.0,
     )
-

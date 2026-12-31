@@ -6,6 +6,7 @@ from openmarkets.schemas.iran_market import IranMarketSnapshot
 from openmarkets.services.adapter import ServiceAdapter, service_cached
 from openmarkets.services.utils import tool
 
+
 class IranMarketService(ServiceAdapter):
     def __init__(self, repository: IranMarketRepository | None = None, *, runtime: ProviderRuntime | None = None):
         super().__init__(runtime=runtime)

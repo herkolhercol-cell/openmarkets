@@ -17,7 +17,7 @@ def create_dashboard_app() -> Apps:
     sdk = sdk_path.read_text(encoding="utf-8").rsplit("export{", 1)[0]
     sdk += "globalThis.OpenMarketsMcpSdk = {App: qB, PostMessageTransport: QU};"
     dashboard_js = Path(__file__).with_name("dashboard.js").read_text(encoding="utf-8")
-    html = html.replace("</body>", '<script type="module">' + sdk + "\n" + dashboard_js + '</script></body>')
+    html = html.replace("</body>", '<script type="module">' + sdk + "\n" + dashboard_js + "</script></body>")
     apps.add_html_resource(DASHBOARD_URI, html)
 
     @apps.tool(

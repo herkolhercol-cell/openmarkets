@@ -1,6 +1,7 @@
 """Iranian market snapshot schema."""
 from pydantic import BaseModel, Field
 
+
 class IranMarketSnapshot(BaseModel):
     provider: str = "TSETMC"
     index_name: str = "شاخص کل بورس تهران"

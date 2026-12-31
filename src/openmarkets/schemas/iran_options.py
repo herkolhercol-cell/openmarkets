@@ -1,14 +1,15 @@
-"""TSETMC Iranian listed option contracts."""
+"""Iranian listed option contracts from supported market data providers."""
 from pydantic import BaseModel
 
 
 class IranOptionContract(BaseModel):
-    market_flow: int
+    market_flow: int | None = None
     side: str
     symbol: str
     contract_name: str
     underlying_symbol: str
-    underlying_code: str
+    underlying_code: str | None = None
+    underlying_name: str | None = None
     option_code: str
     strike: float
     expiration: str
@@ -18,13 +19,17 @@ class IranOptionContract(BaseModel):
     closing_price: float | None = None
     yesterday_price: float | None = None
     volume: int = 0
-    trade_count: int = 0
+    trade_count: int | None = None
     traded_value: float = 0
     open_interest_reported: int | None = None
     bid: float | None = None
-    bid_size: int = 0
+    bid_size: int | None = None
     ask: float | None = None
-    ask_size: int = 0
+    ask_size: int | None = None
+    underlying_price: float | None = None
+    change_pct: float | None = None
+    underlying_change_pct: float | None = None
+    moneyness: str | None = None
 
 
 class IranOptionsSnapshot(BaseModel):

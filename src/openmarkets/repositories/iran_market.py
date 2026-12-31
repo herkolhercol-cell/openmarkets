@@ -7,7 +7,6 @@ from openmarkets.core.config import get_settings
 from openmarkets.core.exceptions import (
     DataUnavailableError,
     ProviderContractError,
-    ProviderUnavailableError,
 )
 from openmarkets.core.provider import ProviderAdapter, decode_model, provider_operation
 from openmarkets.schemas.iran_market import IranMarketSnapshot

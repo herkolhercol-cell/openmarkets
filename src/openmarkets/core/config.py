@@ -102,6 +102,10 @@ class Settings(BaseSettings):
         "https://cdn.tsetmc.com/api/Index/GetIndexB1LastDay/32097828799138957",
         description="TSETMC index snapshot API URL; override with OPENMARKETS_TSETMC_INDEX_URL.",
     )
+    iran_options_provider: Literal["tsetmc", "agah"] = Field(
+        "tsetmc",
+        description="Data source for Iranian listed options: tsetmc or agah.",
+    )
     brsapi_api_key: str = Field(
         "",
         description="Optional BrsApi key; enables the BrsApi index data source.",
