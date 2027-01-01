@@ -236,17 +236,23 @@ def _register_all_services(
         prepared = []
         source_choices: dict[str, tuple[str, ...]] = {}
         published_sources: dict[str, tuple[str, ...]] = {}
+        selected_names = {selection.name for selection in selections}
+        iran_options_service = None
+        if "iran_options" in selected_names:
+            iran_options_service = load_service("iran_options")(
+                runtime=runtime,
+                provider=iran_options_provider,
+            )
         for selection in selections:
             if selection.name == "iran_options":
-                service = load_service(selection.name)(
-                    runtime=runtime,
-                    provider=iran_options_provider,
-                )
-            elif selection.name == "debate" and signal_journal_service is not None:
-                service = load_service(selection.name)(
-                    runtime=runtime,
-                    journal_service=signal_journal_service,
-                )
+                service = iran_options_service
+            elif selection.name == "debate":
+                kwargs = {"runtime": runtime}
+                if signal_journal_service is not None:
+                    kwargs["journal_service"] = signal_journal_service
+                if iran_options_service is not None:
+                    kwargs["iran_options_service"] = iran_options_service
+                service = load_service(selection.name)(**kwargs)
             else:
                 service = load_service(selection.name)(runtime=runtime)
             declared = frozenset(service.tool_names())
@@ -262,6 +268,8 @@ def _register_all_services(
                 if (selection.tools is None or name in selection.tools)
                 and set(tool_sources(selection.name, name)) & selection.providers
             )
+            if selection.name == "debate" and iran_options_service is None:
+                included = included - {"run_iran_options_committee"}
             if not included:
                 raise ValueError(f"No tools selected from {selection.name}")
             for name in included:

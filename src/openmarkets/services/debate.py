@@ -23,9 +23,11 @@ class DebateService(ServiceAdapter):
         runtime: Any | None = None,
         session: Any | None = None,
         journal_service: SignalJournalService | None = None,
+        iran_options_service: Any | None = None,
     ):
         super().__init__(runtime=runtime, session=session)
         self._journal_service = journal_service
+        self._iran_options_service = iran_options_service
 
     def _journal_approved_decision(
         self,
@@ -102,6 +104,161 @@ class DebateService(ServiceAdapter):
     def repository(self) -> None:
         """Debate orchestration does not own a dedicated repository."""
         return None
+
+    @tool
+    def run_iran_options_committee(
+        self,
+        underlying: str | None = None,
+        expiration: str | None = None,
+    ) -> dict[str, Any]:
+        """Analyze Iranian option contracts and submit specialist reports to the central market adjudicator.
+
+        Reports use provider-supplied option and underlying price changes.
+        Missing execution data triggers a risk veto; no entry or stop is invented.
+        """
+        if self._iran_options_service is None:
+            return {
+                "status": "error",
+                "reason": "Iranian options module is not enabled alongside the debate module.",
+            }
+
+        snapshot = self._iran_options_service.get_iran_option_market(
+            underlying=underlying,
+            expiration=expiration,
+        )
+        retrieved_at = datetime.now(timezone.utc).isoformat()
+        provider = str(getattr(snapshot, "provider", "unknown")).upper()
+        decisions = []
+
+        for contract in getattr(snapshot, "contracts", []):
+            def value(name: str) -> Any:
+                return getattr(contract, name, None)
+
+            symbol = str(value("symbol") or "")
+            side = str(value("side") or "").upper()
+            if not symbol:
+                continue
+
+            underlying_change = value("underlying_change_pct")
+            option_change = value("change_pct")
+            evidence_group = f"{provider}:{value('underlying_symbol') or symbol}"
+
+            def make_report(
+                analyst: str,
+                role: str,
+                direction: str,
+                confidence: float,
+                claim: str,
+            ) -> dict[str, Any]:
+                return {
+                    "analyst": analyst,
+                    "role": role,
+                    "direction": direction,
+                    "confidence": confidence,
+                    "reason": claim,
+                    "evidence_group": evidence_group,
+                    "evidence": [{
+                        "source": provider,
+                        "claim": claim,
+                        "observed_at": retrieved_at,
+                        "quality": 0.8,
+                        "independence_key": f"{symbol}:{analyst}",
+                        "evidence_group": evidence_group,
+                    }],
+                }
+
+            reports = []
+
+            if underlying_change is not None:
+                try:
+                    change = float(underlying_change)
+                    if math.isfinite(change):
+                        direction = (
+                            "BUY" if change > 0 else "SELL" if change < 0 else "HOLD"
+                        )
+                        if side == "PUT":
+                            direction = (
+                                "SELL" if change > 0 else "BUY" if change < 0 else "HOLD"
+                            )
+                        reports.append(make_report(
+                            "underlying_momentum",
+                            "underlying_analyst",
+                            direction,
+                            min(0.85, 0.55 + abs(change) / 20),
+                            f"Underlying price change: {change:.3f}%.",
+                        ))
+                except (TypeError, ValueError, OverflowError):
+                    pass
+
+            if option_change is not None:
+                try:
+                    change = float(option_change)
+                    if math.isfinite(change):
+                        direction = "BUY" if change > 0 else "SELL" if change < 0 else "HOLD"
+                        reports.append(make_report(
+                            "option_momentum",
+                            "options_analyst",
+                            direction,
+                            min(0.85, 0.55 + abs(change) / 20),
+                            f"Option last-price change: {change:.3f}%.",
+                        ))
+                except (TypeError, ValueError, OverflowError):
+                    pass
+
+            reports.append({
+                "analyst": "options_risk_manager",
+                "role": "risk_manager",
+                "direction": "WAIT",
+                "confidence": 1.0,
+                "veto": True,
+                "reason": (
+                    "No verified option-premium execution plan with defensible "
+                    "entry, stop-loss and targets is available from the supplied snapshot."
+                ),
+            })
+
+            result = self.adjudicate_market_debate(
+                symbol=symbol,
+                reports=reports,
+            )
+            result.update({
+                "market": "iran_options",
+                "provider": provider,
+                "retrieved_at": retrieved_at,
+                "timestamp_type": "retrieval_time_not_exchange_quote_time",
+                "contract": {
+                    name: value(name)
+                    for name in (
+                        "side", "symbol", "contract_name", "underlying_symbol",
+                        "strike", "expiration", "remaining_days", "contract_size",
+                        "last_price", "closing_price", "yesterday_price",
+                        "bid", "bid_size", "ask", "ask_size", "underlying_price",
+                        "change_pct", "underlying_change_pct", "volume",
+                        "trade_count", "traded_value", "open_interest_reported",
+                        "moneyness",
+                    )
+                },
+                "proposed_entry": None,
+                "trade_plan_status": "unavailable",
+                "trade_plan_reason": (
+                    "A defensible option-premium entry, stop-loss and target plan "
+                    "cannot be calculated from this snapshot alone."
+                ),
+            })
+            decisions.append(result)
+
+        return {
+            "market": "iran_options",
+            "provider": provider,
+            "retrieved_at": retrieved_at,
+            "timestamp_type": "retrieval_time_not_exchange_quote_time",
+            "total_contracts": len(decisions),
+            "calls_count": getattr(snapshot, "calls_count", 0),
+            "puts_count": getattr(snapshot, "puts_count", 0),
+            "decisions": decisions,
+            "adjudicator": "adjudicate_market_debate",
+            "note": "Every contract is adjudicated by the existing central committee. Risk veto prevents unsupported execution signals.",
+        }
 
     @tool
     def run_market_committee(

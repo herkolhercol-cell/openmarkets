@@ -154,6 +154,7 @@
   ],
   "tsetmc": [
     "get_iran_market_snapshot",
-    "get_iran_option_market"
+    "get_iran_option_market",
+    "run_iran_options_committee"
   ]
 }

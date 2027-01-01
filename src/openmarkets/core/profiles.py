@@ -62,6 +62,7 @@ TOOL_CAPABILITIES: Mapping[str, ToolCapability] = MappingProxyType(
         "get_commodity_history": ToolCapability("commodities", ("wsj", "yahoo")),
         "get_commodity_quote": ToolCapability("commodities", ("wsj", "yahoo")),
         "scan_market_signals": ToolCapability("technical_analysis", ("yahoo",)),
+        "run_iran_options_committee": ToolCapability("debate", ("tsetmc",)),
         **{
             name: ToolCapability("technical_analysis", ("yahoo", "wsj"))
             for name in (

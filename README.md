@@ -131,9 +131,9 @@ modules. See [installation](docs/installation.md) for the selection rules.
 
 ---
 
-## 🛠️ Complete Directory of 130 MCP Tools
+## 🛠️ Complete Directory of 131 MCP Tools
 
-Open Markets publishes **130 strictly-typed, Pydantic-validated tools** across **20 domain services**:
+Open Markets publishes **131 strictly-typed, Pydantic-validated tools** across **20 domain services**:
 
 
 
@@ -299,9 +299,10 @@ Open Markets publishes **130 strictly-typed, Pydantic-validated tools** across *
 - `calculate_factor_exposures(ticker, period)`: Multi-factor linear regression estimating systematic market loadings (SPY, QQQ, IWM, TLT, GLD) and Jensen's Alpha.
 
 
-### 18. Evidence-Weighted Trading Debate (`DebateService` — 2 tools)
+### 18. Evidence-Weighted Trading Debate (`DebateService` — 3 tools)
 - `run_market_committee(tickers, period)`: Run the specialist trading committee and central evidence-weighted judge.
 - `adjudicate_market_debate(symbol, reports, position, max_evidence_age_hours)`: Evidence-weighted specialist adjudication using confidence, track record, evidence quality and freshness, with dissent reporting and risk-manager veto.
+- `run_iran_options_committee(underlying, expiration)`: Evaluate Iranian listed options through specialist reports and the existing central evidence-weighted judge.
 
 
 
